@@ -692,3 +692,6 @@ Branch codex/compras, commit ec67615. Campos, workflow e painel orçamentário. 
 
 ## Confirmação de conferência parcial
 Branch codex/compras, commit 14c724d. Painel orçamentário: ao salvar com divergência, Cancelar mantém a edição e OK salva a conferência parcial. Na revisão já encaminhada, corrigir antes de salvar. Tipos e testes administrativos e de quantidades aprovados. Sem migração.
+
+## Fila de análise administrativa
+Branch codex/compras, commit c695808. Navegação por etapa e teste process-navigation. Conferir a exclusão da lista e contagem enquanto a pendência está aberta. Tipos e testes aprovados. Sem migração.
