@@ -737,3 +737,6 @@ Branch codex/compras, commit 3a4478d. Logo em WebP, fundo do login e painel com 
 
 ## Identificação guiada
 Branch codex/compras, commit a9168ad. Título, setor, data opcional e justificativa em passos individuais; revisão completa. Tipos, orçamento simplificado e workflow aprovados. Sem migração.
+
+## Ampliação da marca-d’água
+Branch codex/compras, commit 20636a2. Fundo responsivo de 360 a 960 px. Sem migração.
