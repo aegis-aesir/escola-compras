@@ -47,7 +47,7 @@ async function context(){
   const school=await db.prepare('SELECT * FROM school WHERE id=1').first<{owner:string;data:string}>();
   if(!school)throw new AppError('A escola ainda não foi inicializada.',503);
   await consolidateDeferredDrafts(db,new Date().toISOString());
-  const rows=await db.prepare('SELECT * FROM records').all<{id:string;kind:string;data:string;version:number}>();
+  const rows=await db.prepare("SELECT * FROM records WHERE kind!='notice_read'").all<{id:string;kind:string;data:string;version:number}>();
   const all=rows.results.map(r=>({...JSON.parse(r.data),id:r.id,kind:r.kind,version:r.version}));
   const me={id:user.id,name:user.name,username:user.username,email:'',role:user.role,department:user.department};
   return {db,all,me,settings:JSON.parse(school!.data) as Settings};

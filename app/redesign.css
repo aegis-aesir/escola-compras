@@ -435,3 +435,10 @@ td,td small,.title-link,.member-row,.supplier p,.integration-banner p {overflow-
   .home-requests .icon-button { min-width: 44px; }
   .home-requests .badge { max-width: 100%; white-space: normal; }
 }
+
+.notice-bell { position: relative; }
+.notice-bell b { position: absolute; top: -2px; right: -3px; padding: 1px 4px; background: var(--accent); color: var(--surface); border-radius: 12px; font-size: 10px; }
+.notice-dialog { width: min(480px, calc(100vw - 20px)); color: var(--ink); white-space: normal; }
+.purchase-notice { padding-block: 14px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.purchase-notice small { color: var(--muted); }
+.purchase-notice h3, .purchase-notice p { margin-block: 8px; }

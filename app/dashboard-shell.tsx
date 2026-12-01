@@ -20,10 +20,11 @@ type Props={
   roleLabel:string;
   pendingApprovals:number;
   onNavigate:(view:DashboardView)=>void;
+  notificationCenter?:ReactNode;
   children:ReactNode;
 };
 
-export default function DashboardShell({view,allowedViews,role,userName,roleLabel,pendingApprovals,onNavigate,children}:Props){
+export default function DashboardShell({view,allowedViews,role,userName,roleLabel,pendingApprovals,onNavigate,notificationCenter,children}:Props){
   const [sidebar,setSidebar]=useState<SidebarPreference>('compact');
   const [mobileOpen,setMobileOpen]=useState(false);
   const allowed=useMemo(()=>new Set(allowedViews),[allowedViews]);
@@ -84,6 +85,7 @@ export default function DashboardShell({view,allowedViews,role,userName,roleLabe
         </div>
         <div className="topbar-actions">
           <span className="workspace-label"><span/> Colégio Estrelas</span>
+          {notificationCenter}
           <AppearanceControl/>
           <a className="icon-button" href="/alterar-senha" aria-label="Alterar senha" title="Alterar senha"><KeyRound size={18}/></a>
           <button type="button" className="icon-button" aria-label="Sair do sistema" title="Sair" onClick={logout}><LogOut size={18}/></button>
