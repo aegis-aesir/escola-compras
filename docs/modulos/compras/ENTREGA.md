@@ -658,3 +658,7 @@ Conferir o login, os controles de toque, a lista do setor e os pedidos recentes 
 ## Categoria Descartáveis
 
 Branch `codex/compras`, commit `8b0fe52`. A lista padrão em `app/supplier-discovery.ts` oferece Descartáveis mesmo sem fornecedor cadastrado. Verificar no campo Categoria de um item e nas sugestões do cadastro de fornecedores. Passaram a consulta direta de categoryOptions com lista vazia e o teste supplier-discovery-test. Sem migrações.
+
+## Seletor de unidade nos itens
+
+Branch `codex/compras`, commit `2abfd90`. Arquivo compartilhado `app/budget-request-form.tsx`. Sem migrações. Verificar a seleção em cada item, a opção Outra unidade e a abertura de rascunho com unidade personalizada. Teste de layout do formulário e TypeScript passaram.
