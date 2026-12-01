@@ -47,6 +47,8 @@ A estimativa passa a ser parcial e assistida: cada valor chega marcado como **co
 26. Como Diretoria Administrativa, quero que a revisão da estimativa seja curta (preços, fontes, refazer busca, enviar), sem repetir perguntas da conferência.
 27. Como Diretoria Administrativa, quero continuar podendo rejeitar ou devolver ao setor durante a conferência, antes da pesquisa.
 
+**Regra aprovada em 01/12/2026.** Se a Diretoria Administrativa alterar apenas a quantidade recomendada após a estimativa, o sistema conserva o preço unitário pesquisado e a fonte, recalcula o total do item e atualiza o total do pedido. As estimativas dos demais itens permanecem iguais. A alteração de quantidade não dispara nova pesquisa.
+
 ### E4 — Cotação automática
 
 28. Como Diretoria Administrativa, quero que, após a aprovação da necessidade, a cotação saia automaticamente para até 3 fornecedores conferidos da categoria e abrangência, sem eu escolher destinatários.

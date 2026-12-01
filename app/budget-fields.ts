@@ -24,7 +24,6 @@ const identification: FieldSection = { title: 'Identificação e planejamento', 
 ] };
 const need: FieldSection = { title: 'Necessidade e classificação', fields: [
   field('deliveryLocation', 'Local de utilização / entrega', 'text', true), field('purpose', 'Finalidade', 'textarea', true),
-  field('consequences', 'Consequências da não aprovação', 'textarea', true), field('expectedBenefits', 'Resultados / benefícios esperados', 'textarea', true),
   choice('requestPriority', 'Prioridade da necessidade', ['Essencial', 'Importante', 'Adiável'], true),
   choice('nature', 'Natureza', ['Recorrente', 'Eventual'], true), choice('budgetForecast', 'Previsão orçamentária', ['Prevista', 'Não prevista'], true),
   choice('requestType', 'Tipo', ['Compra', 'Serviço', 'Contratação', 'Manutenção', 'Evento', 'Outro'], true), field('requestTypeOther', 'Descreva o outro tipo'),
