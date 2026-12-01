@@ -123,6 +123,13 @@ export function budgetTransition(old:Purchase,b:any,me:{role:Member['role'];name
   return {data,action:'Necessidade '+(choice==='approve'?'aprovada':choice==='partial'?'aprovada parcialmente':'aprovada como medida provisória')+'; sem aprovação de valor: '+reason};
 }
 
+export function hasCompletedConference(request:Purchase){
+  if(!request.form || !request.management?.recommendation || request.generalReturn ||
+     !['pending','admin_review'].includes(request.status))return false;
+  try{ensureAdministrativeReview(request);return true}
+  catch(error){if(error instanceof FlowError)return false;throw error}
+}
+
 export function ensureAdministrativeReview(r:Purchase){
   if(!r.form)return;
   const m=r.management||{},fields=managementSections(r.form.kind,r).flatMap(s=>s.fields);

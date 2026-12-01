@@ -16,6 +16,7 @@ import { requestSchema, supplierSchema, quoteSchema, quoteTotal, sectors, estima
 import {icmsSettingsSchema,currentIcmsTable,icmsTableLabel,type IcmsTable} from '../../estimate-icms';
 import type {BudgetClosing,BudgetRecord} from '../../budget-month';
 import { z } from 'zod';
+import {hasCompletedConference} from '../../budget-workflow';
 import { transition, FlowError, localExpired } from '../../workflow';
 import { advanceDeadlines, enqueueSearch, enqueueQuotation, enqueueQuotations, integrationSnapshot, retryJob, reviewMessage, setSupplierCategories, registerDiscoveredSupplier, startEstimateSearch, configureEstimateResearch, cancelQuotationJobs, digest } from '../../../lib/integrations';
 export const dynamic = 'force-dynamic';
@@ -66,7 +67,7 @@ export async function GET(req:Request){try{
     return Response.json({activity:history.results},{headers:{'Cache-Control':'no-store'}});
   }
   if(['admin','administrativo'].includes(me.role)&&await advanceDeadlines(db,new Date().toISOString()))({all}=await context());
-  const requests=visibleRequests(all.filter(r=>r.kind==='request'),me);
+  const requests=visibleRequests(all.filter(r=>r.kind==='request').map(r=>({...r,conferenceComplete:hasCompletedConference(r)})),me);
   const allBudgetRecords=canReadBudgetRecords(me.role)?await readBudgetRecords(db):undefined;
   const budgetRecords=me.role==='financeiro'&&allBudgetRecords?financeRecords(allBudgetRecords,requests):allBudgetRecords;
   const activity=await db.prepare('SELECT * FROM audit ORDER BY at DESC LIMIT 200').all();
