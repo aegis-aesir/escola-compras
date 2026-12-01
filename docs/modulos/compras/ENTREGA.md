@@ -676,3 +676,7 @@ Etiqueta inicial encurtada para “Aguardando análise” em app/model.ts, branc
 ## Envio de vários anexos
 
 Branch codex/compras, commit aac1406. Em app/budget-record-panel.tsx, selecionar vários arquivos e enviar. Conferir contagem de sucessos e nomes em caso de falha parcial. Testado em Chromium, teste de arquivos D1/R2 local, layout e TypeScript. Sem migração.
+
+## Conferência concluída
+
+Branch codex/compras, commit 3a3e3b6. Modelo, projeção de acesso, API data, validação administrativa e painel compartilham o status apresentado. Conferir lista, detalhe e filtro com pedidos pendentes, completos e devolvidos. Testes administrativos, fluxo e tipos passaram. Sem migração.
