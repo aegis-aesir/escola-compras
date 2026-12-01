@@ -680,3 +680,6 @@ Branch codex/compras, commit aac1406. Em app/budget-record-panel.tsx, selecionar
 ## Conferência concluída
 
 Branch codex/compras, commit 3a3e3b6. Modelo, projeção de acesso, API data, validação administrativa e painel compartilham o status apresentado. Conferir lista, detalhe e filtro com pedidos pendentes, completos e devolvidos. Testes administrativos, fluxo e tipos passaram. Sem migração.
+
+## Etiqueta Com pendência
+Branch codex/compras, commit 5cd2e53. Modelo, acesso, workflow orçamentário, API e painel. Testes administrativos, fluxo e tipos aprovados. Conferir etiqueta e filtro enquanto houver complementação pendente. Sem migração.
