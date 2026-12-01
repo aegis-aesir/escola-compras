@@ -89,12 +89,12 @@ export default function BudgetRequestForm({data,busy,error,onSave,request,draft,
   requestType:'De que tipo de solicitação o setor precisa?',stockVerified:'Você já conferiu o estoque ou a disponibilidade?',
   duplicationVerified:'Você verificou se já existe um pedido igual?',quantityVerified:'As quantidades foram conferidas?',
  };
+ const prompts=['Qual modelo de solicitação você quer preencher?','Qual é o título da necessidade?','Qual setor está solicitando?','Há uma data específica para atender à necessidade?','Por que o setor precisa fazer esta solicitação?'];
  const initialQuestions=questionsFor(beforeItems);
  const steps=[...initialQuestions,undefined,...questionsFor(sectorChecks)];
- const itemStep=initialQuestions.length+2, referenceStep=steps.length+2, reviewStep=referenceStep+1;
+ const itemStep=initialQuestions.length+prompts.length, referenceStep=steps.length+prompts.length, reviewStep=referenceStep+1;
  const reviewing=!guided||step===Infinity||step>=reviewStep;
- const question=steps[step-2];
- const prompts=['Qual modelo de solicitação você quer preencher?','Qual é a necessidade do setor?'];
+ const question=steps[step-prompts.length];
  const prompt=prompts[step]??(wording[question?.field.key??'']??question?.field.label??(step===itemStep?'Quais itens ou assinaturas você precisa solicitar?':step===referenceStep?'Quer incluir referências ou anexar orçamentos?':'Revise a solicitação antes de enviar.'));
  function advance(form:HTMLFormElement){
   if(form.reportValidity())setStep(current=>current+1>=reviewStep?Infinity:current+1);
@@ -106,12 +106,12 @@ export default function BudgetRequestForm({data,busy,error,onSave,request,draft,
  <BudgetField label="Modelo de solicitação"><select value={kind} disabled={!!request} onChange={e=>changeKind(e.target.value as BudgetKind)}>{Object.entries(budgetKindLabels).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></BudgetField>
  {kind==='emergency'&&<div className="note">Atrasos ou esquecimentos não caracterizam emergência automaticamente. Justifique o risco e a impossibilidade de aguardar o ciclo mensal. A emergência segue a análise e a aprovação da necessidade.</div>}
  </>}
- {(reviewing||step===1)&&<fieldset className="budget-section"><legend>Identificação da solicitação</legend>
- <BudgetField label="Título da necessidade *"><input name="title" value={basic.title} onChange={e=>setBasic(v=>({...v,title:e.target.value}))} placeholder="Ex.: Materiais para o mês de dezembro" minLength={3} maxLength={140} required/></BudgetField>
- <div className="budget-fields"><BudgetField label="Setor *"><select name="department" value={basic.department} onChange={e=>setBasic(v=>({...v,department:e.target.value}))} required>{Array.from(new Set([...(data.me.role==='solicitante'?[data.me.department]:data.settings.departments),...(request?[request.department]:[])])).map(d=><option key={d}>{d}</option>)}</select></BudgetField>
+ {(reviewing||(step>0&&step<prompts.length))&&<fieldset className="budget-section"><legend>Identificação da solicitação</legend>
+ {(reviewing||step===1)&&<BudgetField label="Título da necessidade *"><input name="title" value={basic.title} onChange={e=>setBasic(v=>({...v,title:e.target.value}))} placeholder="Ex.: Materiais para o mês de dezembro" minLength={3} maxLength={140} required/></BudgetField>}
+ {(reviewing||step===2||step===3)&&<div className="budget-fields">{(reviewing||step===2)&&<BudgetField label="Setor *"><select name="department" value={basic.department} onChange={e=>setBasic(v=>({...v,department:e.target.value}))} required>{Array.from(new Set([...(data.me.role==='solicitante'?[data.me.department]:data.settings.departments),...(request?[request.department]:[])])).map(d=><option key={d}>{d}</option>)}</select></BudgetField>}
  {request&&['Normal','Alta','Urgente'].includes(request.priority)&&<div className="field"><span>Prioridade do registro anterior</span><div className="budget-read-value">{request.priority}</div></div>}
- <BudgetField label="Data necessária (opcional)"><input name="neededBy" type="date" value={basic.neededBy} onChange={e=>setBasic(v=>({...v,neededBy:e.target.value}))}/><small className="muted">Preencha apenas se houver um prazo específico. Sem data, a compra segue o orçamento do mês de referência, após a disponibilização do saldo.</small></BudgetField></div>
- <BudgetField label="Justificativa da necessidade *"><textarea name="reason" rows={3} minLength={5} maxLength={2000} value={basic.reason} onChange={e=>setBasic(v=>({...v,reason:e.target.value}))} required/></BudgetField></fieldset>}
+ {(reviewing||step===3)&&<BudgetField label="Data necessária (opcional)"><input name="neededBy" type="date" value={basic.neededBy} onChange={e=>setBasic(v=>({...v,neededBy:e.target.value}))}/><small className="muted">Preencha apenas se houver um prazo específico. Sem data, a compra segue o orçamento do mês de referência, após a disponibilização do saldo.</small></BudgetField>}</div>}
+ {(reviewing||step===4)&&<BudgetField label="Justificativa da necessidade *"><textarea name="reason" rows={3} minLength={5} maxLength={2000} value={basic.reason} onChange={e=>setBasic(v=>({...v,reason:e.target.value}))} required/></BudgetField>}</fieldset>}
  {reviewing&&<BudgetFields sections={beforeItems} values={fields} onChange={setField}/>}
  {!reviewing&&question&&(question.field.type==='select'?<fieldset className="budget-section"><legend>{question.section}</legend><div className="notice-actions">{question.field.options?.map(option=><button type="button" key={option} className={'button '+(fields[question.field.key]===option?'primary':'secondary')} aria-pressed={fields[question.field.key]===option} onClick={()=>{setField(question.field.key,option);setStep(step+1)}}>{option}</button>)}</div></fieldset>:<BudgetFields sections={[{title:question.section,fields:[question.field]}]} values={fields} onChange={setField}/>)}
  {(reviewing||step===itemStep)&&<fieldset className="budget-section"><legend>{kind==='digital'?'Assinaturas solicitadas':'Itens solicitados'}</legend>
