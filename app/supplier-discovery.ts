@@ -1,6 +1,6 @@
 import type { Item, Purchase, Supplier } from './model';
 
-export const supplierCategories = ['Papelaria','Limpeza','Informática','Manutenção','Materiais de construção','Materiais hidráulicos','Ferragens','Homecenter','Utilidades','Serviços de manutenção','Alimentos','Mobiliário','Material pedagógico','Uniformes','Serviços'];
+export const supplierCategories = ['Papelaria','Limpeza','Descartáveis','Informática','Manutenção','Materiais de construção','Materiais hidráulicos','Ferragens','Homecenter','Utilidades','Serviços de manutenção','Alimentos','Mobiliário','Material pedagógico','Uniformes','Serviços'];
 export const categoryKey=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim().replace(/\s+/g,' ');
 const materialSegments=new Set(['Materiais de construção','Material de construção','Materiais para manutenção','Material de manutenção','Materiais de manutenção','Material hidráulico','Materiais hidráulicos','Hidráulica','Material elétrico','Materiais elétricos','Ferragens','Loja de ferragens','Homecenter','Home center'].map(categoryKey));
 const maintenanceServices=new Set(['Manutenção','Manutenção predial','Manutenção preventiva','Serviços de manutenção','Serviço de manutenção'].map(categoryKey));
