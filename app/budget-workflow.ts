@@ -3,7 +3,7 @@ import {z} from 'zod';
 import type {Purchase,Member,Settings} from './model';
 import {reduceEstimate,estimatePendingMessage,estimateSendBlockMessage} from './estimate-lines';
 import {parseManagement} from './budget';
-import {managementSections,canCompareCommercial,commercialFieldKeys} from './budget-fields';
+import {quantityReviewError,managementSections,canCompareCommercial,commercialFieldKeys} from './budget-fields';
 import {FlowError,todayManaus} from './workflow';
 
 const reasonSchema=z.string().trim().min(5,'Informe uma justificativa de pelo menos 5 caracteres.').max(2000);
@@ -157,10 +157,8 @@ export function ensureAdministrativeReview(r:Purchase){
   const recommended=items.map((item,index)=>m['recommendedQuantity_'+index]??item.quantity);
   if(recommended.some(value=>typeof value!=='number'||!Number.isFinite(value)||value<0||value>100000))throw new FlowError('Confira as quantidades recomendadas.');
   for(const [index] of items.entries())if(m['recommendedQuantity_'+index]!==undefined&&!Number.isInteger(m['recommendedQuantity_'+index]))throw new FlowError('Informe quantidades recomendadas inteiras.');
-  const changed=hasChangedQuantities(r);
-  if(m.quantityAssessment==='Adequadas'&&changed)throw new FlowError('A quantidade recomendada é diferente da solicitada. Atualize a avaliação das quantidades.');
-  if(m.quantityAssessment!=='Adequadas'&&!changed)throw new FlowError('Informe ao menos uma quantidade recomendada diferente da solicitada.');
-  if(m.quantityAssessment==='Podem ser reduzidas'&&items.some((item,index)=>Number(recommended[index])>item.quantity))throw new FlowError('A recomendação de redução não pode aumentar quantidades.');
+  const quantityError=quantityReviewError(items,m);
+  if(quantityError)throw new FlowError(quantityError);
   if(items.length&&!recommended.some(value=>Number(value)>0))throw new FlowError('A recomendação deve manter ao menos um item; caso contrário, rejeite ou adie a solicitação.');
   if(!['Aprovar integralmente','Aprovar parcialmente','Medida provisória'].includes(String(m.recommendation))||!m.validatedPriority)throw new FlowError('Registre a recomendação administrativa e a prioridade validada.');
   if(fields.some(f=>m[f.key]==='Não')&&!m.reviewNotes)throw new FlowError('Explique os itens de conferência marcados Não.');

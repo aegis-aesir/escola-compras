@@ -181,6 +181,26 @@ const digitalManagement: FieldSection[] = [
 ];
 
 type QuantityItem={name?:string;quantity:number;unit?:string};
+export function quantityReviewError(items:readonly QuantityItem[], values:Record<string,string|number|boolean>){
+  const assessment=values.quantityAssessment;
+  if(!assessment)return '';
+  const changed=items.flatMap((item,index)=>{
+    const value=values['recommendedQuantity_'+index];
+    if(value===undefined||value===''||Number(value)===item.quantity)return [];
+    return [{item,index,quantity:Number(value)}];
+  });
+  const increased=changed.filter(row=>row.quantity>row.item.quantity);
+  const describe=(rows:typeof changed)=>rows.map(({item,index,quantity})=>
+    `Item ${index+1} (${item.name}): ${item.quantity} → ${quantity} ${item.unit||'un.'}`).join('; ');
+  if(assessment==='Adequadas'&&changed.length){
+    const choice=increased.length?'Inadequadas':'Podem ser reduzidas';
+    return `A avaliação “Adequadas” exige manter as quantidades solicitadas. ${describe(changed)}. Se a alteração foi intencional, selecione “${choice}”. Caso contrário, restaure as quantidades solicitadas.`;
+  }
+  if(assessment==='Podem ser reduzidas'&&increased.length)return `A avaliação de redução contém um aumento. ${describe(increased)}. Corrija a quantidade ou selecione “Inadequadas”.`;
+  if(assessment!=='Adequadas'&&!changed.length)return 'Informe uma quantidade recomendada diferente da solicitada ou selecione “Adequadas”.';
+  return '';
+}
+
 export function recommendedQuantityFields(items:readonly QuantityItem[]):FieldDef[]{return items.map((item,index)=>({key:'recommendedQuantity_'+index,label:'Quantidade recomendada · '+(index+1)+'. '+(item.name||'Item')+' (solicitado: '+item.quantity+' '+(item.unit||'un.')+')',type:'number',integer:true,max:100000}));}
 export type ManagementStage = {status:string;quotes:readonly unknown[];generalApproval?:unknown;items?:readonly QuantityItem[];originalScope?:{items:readonly QuantityItem[]}};
 const hiddenReviewKeys=new Set(['reviewQuantity','reviewDeferral','reviewComplete','reviewNeed','reviewStock','reviewDuplication','reviewMarket','reviewPriority','reviewSupplier','reviewEmergencySupplier','reviewDeadline','opinionDeadline','reviewDocuments','documentReviewNotes','additionalDataNotes']);
