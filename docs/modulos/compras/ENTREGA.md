@@ -648,3 +648,9 @@ Para revisar, conferir o SHA informado no chat e o diff do commit: somente os oi
 ## Pesquisa Web via Hermes
 
 A ponte tem um seletor com OpenClaw como padrão e suporte ao adaptador restrito do Hermes. A alternativa usa a identidade exclusiva do CT 105 e a chave do host fixada para o CT 104. O teste de integração exercita busca, extração, análise, rejeição de preço adulterado e volta à seleção anterior. A ativação no runner de produção é uma etapa separada, descrita no [guia da ponte Linux](PONTE-LINUX.md).
+
+## Login e tela inicial no celular
+
+Branch `codex/compras`, implementação `d771b66`. Arquivos compartilhados: `app/dashboard.tsx`, `app/redesign.css` e `scripts/redesign-shell-test.mjs`. Sem migrações. O commit anterior `43ba8e3` recupera a remoção dos dois campos e a decisão sobre quantidade recomendada.
+
+Conferir o login, os controles de toque, a lista do setor e os pedidos recentes do Master em 320, 375 e 430 px. Em 1280 px, conferir a tabela no painel. Validados no Chromium com dados fictícios. Passaram os testes de login, navegação e fluxo, TypeScript e build local.
