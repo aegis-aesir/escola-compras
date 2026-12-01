@@ -462,3 +462,8 @@ td,td small,.title-link,.member-row,.supplier p,.integration-banner p {overflow-
 .purchase-status.approved { --status-light: #ecfccb; --status-dark: #3f6212; }
 .badge.purchase-status { background: var(--status-light); color: var(--status-dark); }
 :root[data-theme="dark"] .badge.purchase-status { background: var(--status-dark); color: var(--status-light); }
+
+.notice-actions, .notice-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.notice-actions .button, .notice-filters button { min-height: 44px; }
+.notice-filters button { padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: transparent; cursor: pointer; }
+.notice-filters button[aria-pressed="true"] { font-weight: 700; border-color: currentColor; }

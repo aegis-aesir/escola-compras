@@ -22,5 +22,12 @@ try{
   assert.equal((await listNotices(db,{id:'adm2',role:'administrativo'})).unread,2);
   assert.equal((await listNotices(db,{id:'f',role:'financeiro'})).unread,0);
   assert.equal((await db.prepare("SELECT count(*) AS n FROM records WHERE kind='notice_read'").first()).n,1);
+  await db.prepare(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<80)
+    INSERT INTO audit SELECT 'nova-'||i,'r','Teste','Estimativa automática preenchida com fontes','2026-12-02' FROM n`).run();
+  const feed=await listNotices(db,admin);
+  assert.equal(feed.unread,81);
+  assert.equal(feed.items.filter(x=>!x.isRead).length,80);
+  assert.deepEqual(feed.items.filter(x=>x.isRead).map(x=>x.id),['a']);
+  console.log('PASS: arquivo disponível mesmo com mais de 80 avisos não lidos.');
   console.log('PASS: eventos, permissões, leitura individual e idempotência.');
 }finally{await mf.dispose()}

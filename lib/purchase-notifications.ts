@@ -17,7 +17,10 @@ export async function listNotices(db:D1Database,user:Recipient){
     SELECT a.id,a.entity AS requestId,json_extract(r.data,'$.title') AS title,a.action,a.at,
     CASE WHEN instr(a.action,'Devolvido ao setor')=1 THEN 'correction' WHEN instr(a.action,'Solicitação complementada')=1 THEN 'reply' ELSE 'estimate' END AS kind,
     EXISTS(SELECT 1 FROM records s WHERE s.id=?||a.id AND s.kind='notice_read') AS isRead ${sql})
-    SELECT *,SUM(1-isRead) OVER () AS unread FROM feed ORDER BY isRead,at DESC,id DESC LIMIT 80`)
+    SELECT id,requestId,title,action,at,kind,isRead,unread FROM (
+      SELECT *,SUM(1-isRead) OVER () AS unread,
+        ROW_NUMBER() OVER (PARTITION BY isRead ORDER BY at DESC,id DESC) AS position FROM feed
+    ) WHERE position<=80 ORDER BY isRead,at DESC,id DESC`)
     .bind('notice-read:'+user.id+':',...args).all<PurchaseNotice&{unread:number}>();
   return {items:rows.results,unread:rows.results[0]?.unread??0};
 }
