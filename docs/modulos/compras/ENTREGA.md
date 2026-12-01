@@ -719,3 +719,6 @@ Branch codex/compras, commit e8e92ac. Painel, API de arquivos e testes de anexos
 
 ## Assistente de solicitação do setor
 Branch codex/compras, commit c31b620. Entrada pelo gerenciador de rascunhos, perguntas dos três modelos e revisão no formulário completo. Testes de orçamento, simplificação, workflow e tipos aprovados. Sem migração.
+
+## Ordem de preenchimento
+Branch codex/compras, commit fb081bb. No assistente e na revisão, as verificações do setor seguem os itens. Testes de orçamento simplificado, workflow e tipos aprovados. Sem migração.
