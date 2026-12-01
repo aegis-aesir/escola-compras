@@ -686,3 +686,6 @@ Branch codex/compras, commit 5cd2e53. Modelo, acesso, workflow orçamentário, A
 
 ## Revisar quantidades
 Branch codex/compras, commit 15891a0. Modelo, acesso, workflow, API e dashboard. Conferir quantidade marcada adequada com redução por item. Testes administrativos, quantidades e tipos aprovados. Sem migração.
+
+## Erro de quantidades na conferência
+Branch codex/compras, commit ec67615. Campos, workflow e painel orçamentário. Conferir aviso ao editar e ao abrir dados salvos. Testes de quantidades, conferência e tipos aprovados. Sem migração.
