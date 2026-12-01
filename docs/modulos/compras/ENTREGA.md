@@ -704,3 +704,6 @@ Branch codex/compras, commit 75fe364. Painel, navegação, API de avisos, proje�
 
 ## Leitura do aviso e estimativa executada
 Branch codex/compras, commit 8eb37e1. Central, API de dados, projeção de acesso, modelo e painel. Conferir leitura pelo botão e etiqueta após pesquisa. Testes D1 de notificações, estimativa parcial e tipos aprovados. Sem migração.
+
+## Cores das etapas
+Branch codex/compras, commit f7bbac5. Dashboard e CSS de apresentação. Conferir etiquetas no painel, lista e detalhe em temas claro e escuro. Cobertura das 16 situações e contraste mínimo de 4,5:1 verificados. Teste de navegação e tipos aprovados. Sem migração.
