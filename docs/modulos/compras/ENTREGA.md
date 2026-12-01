@@ -731,3 +731,6 @@ Branch codex/compras, commit f0ab275. Ajuste de largura e apresentação empilha
 
 ## Edição pela complementação
 Branch codex/compras, commit 97b5a21. Removido o atalho redundante da tabela. Tipos e workflow aprovados. Sem migração.
+
+## Marca-d’água institucional
+Branch codex/compras, commit 3a4478d. Logo em WebP, fundo do login e painel com 9% de opacidade e recorte lateral. Sem migração.
