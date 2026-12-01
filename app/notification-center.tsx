@@ -23,11 +23,11 @@ export default function NotificationCenter({onOpen}:{onOpen:(item:PurchaseNotice
     document.addEventListener('visibilitychange',check);
     return ()=>{sequence.current++;clearInterval(timer);document.removeEventListener('visibilitychange',check)};
   },[]);
-  async function open(item:PurchaseNotice){
+  async function readNotice(item:PurchaseNotice,openRequest:boolean){
     setBusy(true);
     try{
-      await onOpen(item);
-      dialog.current?.close();
+      if(openRequest){await onOpen(item);dialog.current?.close()}
+      if(item.isRead)return;
       const response=await fetch('/api/notifications',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:item.id})});
       if(!response.ok)throw new Error();
       await reload();
@@ -43,7 +43,8 @@ export default function NotificationCenter({onOpen}:{onOpen:(item:PurchaseNotice
     {feed.items.map(item=><article key={item.id} className="purchase-notice">
       <small>{item.isRead?'Lida':'Não lida'} · {new Date(item.at).toLocaleString('pt-BR',{timeZone:'America/Manaus'})}</small>
       <h3>{item.kind==='estimate'?'Resultado da pesquisa':item.kind==='reply'?'Setor respondeu':'Complementação solicitada'} · {item.title}</h3>
-      <p>{item.action}</p><button className="button secondary" type="button" disabled={busy} onClick={()=>void open(item)}>{item.kind==='estimate'?'Ver estimativa':'Abrir solicitação'}</button>
+      <p>{item.action}</p><button className="button secondary" type="button" disabled={busy} onClick={()=>void readNotice(item,true)}>{item.kind==='estimate'?'Ver estimativa':'Abrir solicitação'}</button>
+      {!item.isRead&&<button className="text-button" type="button" disabled={busy} onClick={()=>void readNotice(item,false)}>Marcar como lido</button>}
     </article>)}</div>
   </dialog></>;
 }

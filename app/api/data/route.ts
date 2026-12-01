@@ -67,7 +67,7 @@ export async function GET(req:Request){try{
     return Response.json({activity:history.results},{headers:{'Cache-Control':'no-store'}});
   }
   if(['admin','administrativo'].includes(me.role)&&await advanceDeadlines(db,new Date().toISOString()))({all}=await context());
-  const requests=visibleRequests(all.filter(r=>r.kind==='request').map(r=>({...r,quantityReviewNeeded:needsQuantityReview(r),pendingClarification:hasPendingClarification(r),conferenceComplete:hasCompletedConference(r)})),me);
+  const requests=visibleRequests(all.filter(r=>r.kind==='request').map(r=>({...r,estimateExecuted:r.status==='admin_review'&&r.estimate?.method==='automatic',quantityReviewNeeded:needsQuantityReview(r),pendingClarification:hasPendingClarification(r),conferenceComplete:hasCompletedConference(r)})),me);
   const allBudgetRecords=canReadBudgetRecords(me.role)?await readBudgetRecords(db):undefined;
   const budgetRecords=me.role==='financeiro'&&allBudgetRecords?financeRecords(allBudgetRecords,requests):allBudgetRecords;
   const activity=await db.prepare('SELECT * FROM audit ORDER BY at DESC LIMIT 200').all();
