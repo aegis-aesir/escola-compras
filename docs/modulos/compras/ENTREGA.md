@@ -716,3 +716,6 @@ Branch codex/compras, commit aa93dd0. Central, estilos, consulta de notificaçõ
 
 ## Atualização de anexos pelo setor
 Branch codex/compras, commit e8e92ac. Painel, API de arquivos e testes de anexos. Substituição com histórico e envio durante análise administrativa. Tipos e testes D1/R2 aprovados. Sem migração.
+
+## Assistente de solicitação do setor
+Branch codex/compras, commit c31b620. Entrada pelo gerenciador de rascunhos, perguntas dos três modelos e revisão no formulário completo. Testes de orçamento, simplificação, workflow e tipos aprovados. Sem migração.
