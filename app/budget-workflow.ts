@@ -123,6 +123,16 @@ export function budgetTransition(old:Purchase,b:any,me:{role:Member['role'];name
   return {data,action:'Necessidade '+(choice==='approve'?'aprovada':choice==='partial'?'aprovada parcialmente':'aprovada como medida provisória')+'; sem aprovação de valor: '+reason};
 }
 
+export function needsQuantityReview(request:Purchase){
+  if(!['pending','admin_review'].includes(request.status) || request.management?.quantityAssessment!=='Adequadas')return false;
+  return hasChangedQuantities(request);
+}
+
+function hasChangedQuantities(request:Purchase){
+  return (request.originalScope?.items||request.items).some((item,index)=>
+    (request.management?.['recommendedQuantity_'+index]??item.quantity)!==item.quantity);
+}
+
 export function hasPendingClarification(request:Purchase){
   if(request.status==='correction')return true;
   if(!['pending','estimating','admin_review'].includes(request.status))return false;
@@ -147,7 +157,7 @@ export function ensureAdministrativeReview(r:Purchase){
   const recommended=items.map((item,index)=>m['recommendedQuantity_'+index]??item.quantity);
   if(recommended.some(value=>typeof value!=='number'||!Number.isFinite(value)||value<0||value>100000))throw new FlowError('Confira as quantidades recomendadas.');
   for(const [index] of items.entries())if(m['recommendedQuantity_'+index]!==undefined&&!Number.isInteger(m['recommendedQuantity_'+index]))throw new FlowError('Informe quantidades recomendadas inteiras.');
-  const changed=items.some((item,index)=>recommended[index]!==item.quantity);
+  const changed=hasChangedQuantities(r);
   if(m.quantityAssessment==='Adequadas'&&changed)throw new FlowError('A quantidade recomendada é diferente da solicitada. Atualize a avaliação das quantidades.');
   if(m.quantityAssessment!=='Adequadas'&&!changed)throw new FlowError('Informe ao menos uma quantidade recomendada diferente da solicitada.');
   if(m.quantityAssessment==='Podem ser reduzidas'&&items.some((item,index)=>Number(recommended[index])>item.quantity))throw new FlowError('A recomendação de redução não pode aumentar quantidades.');
