@@ -475,7 +475,7 @@ td,td small,.title-link,.member-row,.supplier p,.integration-banner p {overflow-
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: url("/estrela-fundo.webp") no-repeat right clamp(-100px, -7vw, -40px) bottom -3vh / clamp(260px, 44vw, 680px) auto;
+  background: url("/estrela-fundo.webp") no-repeat right clamp(-100px, -7vw, -40px) bottom -3vh / clamp(360px, 62vw, 960px) auto;
   opacity: .09;
 }
 @media print {
