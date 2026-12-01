@@ -701,3 +701,6 @@ Branch codex/compras, commit 866df20. Dashboard, painel orçamentário e painel 
 
 ## Central de notificações
 Branch codex/compras, commit 75fe364. Painel, navegação, API de avisos, projeção de pesquisa, estilos e teste D1. Sem migração. Eventos recuperados do histórico, leitura individual persistida em records. Verificar o sino no celular e computador, abrir estimativa e conferir setor isolado. Testes de notificações, fluxo de estimativa parcial, navegação e tipos aprovados.
+
+## Leitura do aviso e estimativa executada
+Branch codex/compras, commit 8eb37e1. Central, API de dados, projeção de acesso, modelo e painel. Conferir leitura pelo botão e etiqueta após pesquisa. Testes D1 de notificações, estimativa parcial e tipos aprovados. Sem migração.
