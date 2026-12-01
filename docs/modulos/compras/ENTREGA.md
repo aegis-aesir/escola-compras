@@ -689,3 +689,6 @@ Branch codex/compras, commit 15891a0. Modelo, acesso, workflow, API e dashboard.
 
 ## Erro de quantidades na conferência
 Branch codex/compras, commit ec67615. Campos, workflow e painel orçamentário. Conferir aviso ao editar e ao abrir dados salvos. Testes de quantidades, conferência e tipos aprovados. Sem migração.
+
+## Confirmação de conferência parcial
+Branch codex/compras, commit 14c724d. Painel orçamentário: ao salvar com divergência, Cancelar mantém a edição e OK salva a conferência parcial. Na revisão já encaminhada, corrigir antes de salvar. Tipos e testes administrativos e de quantidades aprovados. Sem migração.
