@@ -61,6 +61,10 @@ for(const [status,expectedView] of Object.entries(administrativeStatusView)){
   assert.equal(navigation.requestMatchesView(request,'requests','solicitante'),true,`Setor continua acompanhando ${status}`);
 }
 
+const completed={status:'admin_review',estimateExecuted:true};
+for(const [request,expected] of [[completed,'estimates'],[{...completed,pendingClarification:true},'requests'],[{...completed,quantityReviewNeeded:true},'analysis'],[{...completed,status:'general_review'},'general_approval']]){
+  assert.deepEqual(queueViews.filter(view=>navigation.requestMatchesView(request,view,'administrativo')),[expected]);
+}
 for(const status of ['pending','admin_review']){
   const request={status,pendingClarification:true};
   assert.equal(navigation.requestMatchesView(request,'analysis','administrativo'),false);
