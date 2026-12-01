@@ -728,3 +728,6 @@ Branch codex/compras, commit 853d291. Atalho junto à tabela, foco nos itens e o
 
 ## Tabela de itens do setor
 Branch codex/compras, commit f0ab275. Ajuste de largura e apresentação empilhada em espaços estreitos. Tipos aprovados. Sem migração.
+
+## Edição pela complementação
+Branch codex/compras, commit 97b5a21. Removido o atalho redundante da tabela. Tipos e workflow aprovados. Sem migração.
