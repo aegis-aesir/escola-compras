@@ -740,3 +740,6 @@ Branch codex/compras, commit a9168ad. Título, setor, data opcional e justificat
 
 ## Ampliação da marca-d’água
 Branch codex/compras, commit 20636a2. Fundo responsivo de 360 a 960 px. Sem migração.
+
+## Itens guiados por campo
+Branch codex/compras, commit 739e862. Perguntas individuais, indicação dos opcionais e inclusão de outros itens antes das verificações. Tipos, orçamento, simplificação e workflow aprovados. Sem migração.
