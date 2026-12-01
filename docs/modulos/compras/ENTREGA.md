@@ -698,3 +698,6 @@ Branch codex/compras, commit c695808. Navegação por etapa e teste process-navi
 
 ## Abertura de pedido na Análise ADM
 Branch codex/compras, commit 866df20. Dashboard, painel orçamentário e painel de estimativas. Conferir seção administrativa aberta e estimativas recolhidas ao abrir uma solicitação estruturada pela fila. Layout, navegação e tipos aprovados. Sem migração.
+
+## Central de notificações
+Branch codex/compras, commit 75fe364. Painel, navegação, API de avisos, projeção de pesquisa, estilos e teste D1. Sem migração. Eventos recuperados do histórico, leitura individual persistida em records. Verificar o sino no celular e computador, abrir estimativa e conferir setor isolado. Testes de notificações, fluxo de estimativa parcial, navegação e tipos aprovados.
