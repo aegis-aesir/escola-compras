@@ -442,3 +442,23 @@ td,td small,.title-link,.member-row,.supplier p,.integration-banner p {overflow-
 .purchase-notice { padding-block: 14px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .purchase-notice small { color: var(--muted); }
 .purchase-notice h3, .purchase-notice p { margin-block: 8px; }
+
+/* Cores das etapas exibidas nas etiquetas de solicitação. */
+.purchase-status.pending { --status-light: #f1f5f9; --status-dark: #334155; }
+.purchase-status.admin_review { --status-light: #fef3c7; --status-dark: #854d0e; }
+.purchase-status.conference_complete { --status-light: #dcfce7; --status-dark: #166534; }
+.purchase-status.quantity_review { --status-light: #ffedd5; --status-dark: #9a3412; }
+.purchase-status.correction { --status-light: #ffe4e6; --status-dark: #9f1239; }
+.purchase-status.estimating { --status-light: #ede9fe; --status-dark: #5b21b6; }
+.purchase-status.estimate_done { --status-light: #cffafe; --status-dark: #155e75; }
+.purchase-status.general_review { --status-light: #e0e7ff; --status-dark: #3730a3; }
+.purchase-status.quoting { --status-light: #dbeafe; --status-dark: #1e40af; }
+.purchase-status.national { --status-light: #fae8ff; --status-dark: #86198f; }
+.purchase-status.execution { --status-light: #ccfbf1; --status-dark: #115e59; }
+.purchase-status.ordered { --status-light: #e0f2fe; --status-dark: #075985; }
+.purchase-status.received { --status-light: #d1fae5; --status-dark: #065f46; }
+.purchase-status.rejected { --status-light: #fee2e2; --status-dark: #991b1b; }
+.purchase-status.deferred { --status-light: #f1e9e2; --status-dark: #62462e; }
+.purchase-status.approved { --status-light: #ecfccb; --status-dark: #3f6212; }
+.badge.purchase-status { background: var(--status-light); color: var(--status-dark); }
+:root[data-theme="dark"] .badge.purchase-status { background: var(--status-dark); color: var(--status-light); }

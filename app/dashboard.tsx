@@ -34,7 +34,7 @@ const blankItem=():Item=>({name:'',quantity:1,unit:'un.',spec:'',category:''});
 function Modal({title,children,onClose,protectEscape=false}:{title:string;children:ReactNode;onClose:()=>void;protectEscape?:boolean}){const ref=useRef<HTMLDialogElement>(null);useEffect(()=>{ref.current?.showModal()},[]);return <dialog ref={ref} onCancel={e=>{if(protectEscape)e.preventDefault();else onClose()}}><div className="modal-head"><h2>{title}</h2><button className="icon-button" onClick={onClose} aria-label="Fechar"><X size={20}/></button></div>{children}</dialog>}
 function Field({label,children}:{label:string;children:ReactNode}){return <label className="field"><span>{label}</span>{children}</label>}
 function displayStatus(request:Purchase){return request.pendingClarification?'correction':request.quantityReviewNeeded?'quantity_review':request.estimateExecuted?'estimate_done':request.conferenceComplete?'conference_complete':request.status}
-function Badge({request}:{request:Purchase}){return <span className={'badge '+request.status}><i/>{displayStages[displayStatus(request)]}</span>}
+function Badge({request}:{request:Purchase}){const status=displayStatus(request);return <span className={'badge purchase-status '+status}><i/>{displayStages[status]}</span>}
 export default function Dashboard(){
  const [deferredEditing,setDeferredEditing]=useState<Purchase|null>(null);
  const [editing,setEditing]=useState<Purchase|null>(null);
