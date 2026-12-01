@@ -77,7 +77,9 @@ export default function BudgetRequestForm({data,busy,error,onSave,request,draft,
   planningFailureReason:fields.planningFailure==='Sim',integrationDetails:fields.integrations==='Sim',
   equivalentLicenseReason:fields.equivalentLicense==='Sim',
  };
- const questions=sections.flatMap(section=>section.fields.filter(field=>followUps[field.key]!==false).map(field=>({
+ const sectorChecks=sections.filter(section=>section.fields.some(field=>field.key==="stockVerified"));
+ const beforeItems=sections.filter(section=>!sectorChecks.includes(section));
+ const questionsFor=(group:FieldSection[])=>group.flatMap(section=>section.fields.filter(field=>followUps[field.key]!==false).map(field=>({
   section:section.title,field:{...field,required:field.required||followUps[field.key]}
  })));
  const wording:Record<string,string>={
@@ -87,9 +89,11 @@ export default function BudgetRequestForm({data,busy,error,onSave,request,draft,
   requestType:'De que tipo de solicitação o setor precisa?',stockVerified:'Você já conferiu o estoque ou a disponibilidade?',
   duplicationVerified:'Você verificou se já existe um pedido igual?',quantityVerified:'As quantidades foram conferidas?',
  };
- const itemStep=questions.length+2, referenceStep=itemStep+1, reviewStep=itemStep+2;
+ const initialQuestions=questionsFor(beforeItems);
+ const steps=[...initialQuestions,undefined,...questionsFor(sectorChecks)];
+ const itemStep=initialQuestions.length+2, referenceStep=steps.length+2, reviewStep=referenceStep+1;
  const reviewing=!guided||step===Infinity||step>=reviewStep;
- const question=questions[step-2];
+ const question=steps[step-2];
  const prompts=['Qual modelo de solicitação você quer preencher?','Qual é a necessidade do setor?'];
  const prompt=prompts[step]??(wording[question?.field.key??'']??question?.field.label??(step===itemStep?'Quais itens ou assinaturas você precisa solicitar?':step===referenceStep?'Quer incluir referências ou anexar orçamentos?':'Revise a solicitação antes de enviar.'));
  function advance(form:HTMLFormElement){
@@ -108,7 +112,7 @@ export default function BudgetRequestForm({data,busy,error,onSave,request,draft,
  {request&&['Normal','Alta','Urgente'].includes(request.priority)&&<div className="field"><span>Prioridade do registro anterior</span><div className="budget-read-value">{request.priority}</div></div>}
  <BudgetField label="Data necessária (opcional)"><input name="neededBy" type="date" value={basic.neededBy} onChange={e=>setBasic(v=>({...v,neededBy:e.target.value}))}/><small className="muted">Preencha apenas se houver um prazo específico. Sem data, a compra segue o orçamento do mês de referência, após a disponibilização do saldo.</small></BudgetField></div>
  <BudgetField label="Justificativa da necessidade *"><textarea name="reason" rows={3} minLength={5} maxLength={2000} value={basic.reason} onChange={e=>setBasic(v=>({...v,reason:e.target.value}))} required/></BudgetField></fieldset>}
- {reviewing&&<BudgetFields sections={sections} values={fields} onChange={setField}/>}
+ {reviewing&&<BudgetFields sections={beforeItems} values={fields} onChange={setField}/>}
  {!reviewing&&question&&(question.field.type==='select'?<fieldset className="budget-section"><legend>{question.section}</legend><div className="notice-actions">{question.field.options?.map(option=><button type="button" key={option} className={'button '+(fields[question.field.key]===option?'primary':'secondary')} aria-pressed={fields[question.field.key]===option} onClick={()=>{setField(question.field.key,option);setStep(step+1)}}>{option}</button>)}</div></fieldset>:<BudgetFields sections={[{title:question.section,fields:[question.field]}]} values={fields} onChange={setField}/>)}
  {(reviewing||step===itemStep)&&<fieldset className="budget-section"><legend>{kind==='digital'?'Assinaturas solicitadas':'Itens solicitados'}</legend>
  <p className="muted">{kind==='digital'?'Informe o preço por licença em cada ciclo. O total da vigência multiplica esse preço pela quantidade de licenças e pelos ciclos.':'O valor informado pelo setor é preliminar e permanece separado da estimativa pesquisada na internet.'}</p>
@@ -128,6 +132,7 @@ export default function BudgetRequestForm({data,busy,error,onSave,request,draft,
  {kind!=='digital'&&<p className="budget-total">Subtotal informado: {item.estimatedUnitPrice!==undefined?money(Math.round(item.quantity*item.estimatedUnitPrice*100)/100):'Valor não informado'}</p>}
  </div>)}<button type="button" className="text-button" disabled={busy||items.length>=50} onClick={()=>setItems(current=>[...current,blankItem(kind)])}><Plus size={16}/>Adicionar {kind==='digital'?'assinatura':'item'}</button>
  <div className="budget-total">{kind==='digital'?`${items.length} assinatura(s) · Total da vigência em reais`:'Total preliminar informado pelo setor'}: <strong>{complete&&(kind!=='digital'||knownCount===items.length)?money(total):'Incompleto'}</strong>{(!complete||(kind==='digital'&&knownCount!==items.length))&&<small>{knownCount>0?`Valores conhecidos: ${money(total)}.`:'Ainda não há valor em reais informado para calcular.'} Há valor ou conversão pendente.</small>}</div></fieldset>}
+ {reviewing&&<BudgetFields sections={sectorChecks} values={fields} onChange={setField}/>}
  {(reviewing||step===referenceStep)&&<><fieldset className="budget-section"><legend>Referências preliminares do setor</legend><p className="muted">Podem existir alternativas para o mesmo item. Estas referências não criam fornecedor cadastrado ou cotação comercial oficial.</p>
  {references.map((ref,index)=><div className="budget-item" key={index}><div className="section-line"><h3>Referência {index+1}</h3><button type="button" className="icon-button" aria-label={`Remover referência ${index+1}`} onClick={()=>setReferences(current=>current.filter((_,i)=>i!==index))}><Trash2 size={16}/></button></div>
  <div className="budget-fields">{([{key:'itemIndex',label:'Item relacionado',type:'item'},{key:'supplier',label:'Fornecedor / fonte',type:'text'},{key:'condition',label:'Plano / condição',type:'text'},{key:'currency',label:'Moeda',type:'text'},{key:'amount',label:'Valor informado',type:'number'},{key:'deadline',label:'Prazo / entrega',type:'text'},{key:'validUntil',label:'Validade',type:'date'},{key:'reference',label:'Documento, link ou referência',type:'text'}] as const).map(field=><BudgetField label={field.label} key={field.key}>{field.type==='item'?<select value={ref.itemIndex} onChange={e=>setReferences(current=>current.map((r,i)=>i===index?{...r,itemIndex:Number(e.target.value)}:r))}>{items.map((it,i)=><option value={i} key={i}>{i+1} · {it.name||'Sem descrição'}</option>)}</select>:<input type={field.type} value={ref[field.key]??''} required={['supplier','currency','reference'].includes(field.key)} min={field.type==='number'?0:undefined} step={field.type==='number'?'0.01':undefined} maxLength={2000} onChange={e=>setReferences(current=>current.map((r,i)=>i===index?{...r,[field.key]:field.type==='number'?(e.target.value===''?undefined:Number(e.target.value)):e.target.value}:r))}/>}</BudgetField>)}</div></div>)}
