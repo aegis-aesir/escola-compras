@@ -707,3 +707,6 @@ Branch codex/compras, commit 8eb37e1. Central, API de dados, projeção de acess
 
 ## Cores das etapas
 Branch codex/compras, commit f7bbac5. Dashboard e CSS de apresentação. Conferir etiquetas no painel, lista e detalhe em temas claro e escuro. Cobertura das 16 situações e contraste mínimo de 4,5:1 verificados. Teste de navegação e tipos aprovados. Sem migração.
+
+## Estimativas executadas na aba Estimativa
+Branch codex/compras, commit f4ed20a. Navegação, descrição do dashboard e teste de filas. Verificar exclusividade da lista, pendência, revisão de quantidades e envio à DG. Testes e tipos aprovados. Sem migração.
