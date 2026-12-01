@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { money, type Item, type Purchase, type Snapshot } from './model';
 import { requestSections, type FieldDef, type FieldSection } from './budget-fields';
@@ -49,12 +49,7 @@ const blankSubscription=():Subscription=>({plan:'',cycle:'Mensal',start:'',end:'
 const blankItem=(kind:BudgetKind):Item=>({name:'',quantity:1,unit:kind==='digital'?'licença':'un.',spec:'',category:'',...(kind==='digital'?{subscription:blankSubscription()}:{})});
 const blankReference=():PreliminaryReference=>({itemIndex:0,supplier:'',currency:'BRL',reference:''});
 
-export default function BudgetRequestForm({data,busy,error,onSave,request,draft,onDraftChange,attachments,submitBlockedReason,submitLabel,resubmission=false,guideSector=false,focusItems=false}:{data:Snapshot;busy:boolean;error:string;onSave:(values:unknown)=>void;request?:Purchase;draft?:RequestDraftValues;attachments?:ReactNode;onDraftChange?:(values:RequestDraftValues)=>void;submitBlockedReason?:string;submitLabel?:string;resubmission?:boolean;guideSector?:boolean;focusItems?:boolean}){
- const itemSection=useRef<HTMLFieldSetElement>(null);
- useEffect(()=>{if(focusItems){
-  const frame=requestAnimationFrame(()=>{itemSection.current?.querySelector("input")?.focus();itemSection.current?.scrollIntoView({block:"start"})});
-  return ()=>cancelAnimationFrame(frame);
- }},[focusItems]);
+export default function BudgetRequestForm({data,busy,error,onSave,request,draft,onDraftChange,attachments,submitBlockedReason,submitLabel,resubmission=false,guideSector=false}:{data:Snapshot;busy:boolean;error:string;onSave:(values:unknown)=>void;request?:Purchase;draft?:RequestDraftValues;attachments?:ReactNode;onDraftChange?:(values:RequestDraftValues)=>void;submitBlockedReason?:string;submitLabel?:string;resubmission?:boolean;guideSector?:boolean}){
  const original=request?.form;
  const [kind,setKind]=useState<BudgetKind>(draft?.kind??original?.kind??'monthly');
  const [fields,setFields]=useState<BudgetForm['fields']>({...draft?.fields??original?.fields});
@@ -119,7 +114,7 @@ export default function BudgetRequestForm({data,busy,error,onSave,request,draft,
  <BudgetField label="Justificativa da necessidade *"><textarea name="reason" rows={3} minLength={5} maxLength={2000} value={basic.reason} onChange={e=>setBasic(v=>({...v,reason:e.target.value}))} required/></BudgetField></fieldset>}
  {reviewing&&<BudgetFields sections={beforeItems} values={fields} onChange={setField}/>}
  {!reviewing&&question&&(question.field.type==='select'?<fieldset className="budget-section"><legend>{question.section}</legend><div className="notice-actions">{question.field.options?.map(option=><button type="button" key={option} className={'button '+(fields[question.field.key]===option?'primary':'secondary')} aria-pressed={fields[question.field.key]===option} onClick={()=>{setField(question.field.key,option);setStep(step+1)}}>{option}</button>)}</div></fieldset>:<BudgetFields sections={[{title:question.section,fields:[question.field]}]} values={fields} onChange={setField}/>)}
- {(reviewing||step===itemStep)&&<fieldset ref={itemSection} className="budget-section"><legend>{kind==='digital'?'Assinaturas solicitadas':'Itens solicitados'}</legend>
+ {(reviewing||step===itemStep)&&<fieldset className="budget-section"><legend>{kind==='digital'?'Assinaturas solicitadas':'Itens solicitados'}</legend>
  <p className="muted">{kind==='digital'?'Informe o preço por licença em cada ciclo. O total da vigência multiplica esse preço pela quantidade de licenças e pelos ciclos.':'O valor informado pelo setor é preliminar e permanece separado da estimativa pesquisada na internet.'}</p>
  {items.map((item,index)=><div className="budget-item" key={index}><div className="section-line"><h3>{kind==='digital'?'Assinatura':'Item'} {index+1}</h3><button type="button" className="icon-button" disabled={busy||items.length===1} aria-label={`Remover item ${index+1}`} onClick={()=>removeItem(index)}><Trash2 size={16}/></button></div>
  <BudgetField label={kind==='digital'?'Plataforma / serviço *':'Descrição *'}><input value={item.name} onChange={e=>editItem(index,{name:e.target.value})} required minLength={2} maxLength={160}/></BudgetField>
