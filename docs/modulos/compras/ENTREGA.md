@@ -695,3 +695,6 @@ Branch codex/compras, commit 14c724d. Painel orçamentário: ao salvar com diver
 
 ## Fila de análise administrativa
 Branch codex/compras, commit c695808. Navegação por etapa e teste process-navigation. Conferir a exclusão da lista e contagem enquanto a pendência está aberta. Tipos e testes aprovados. Sem migração.
+
+## Abertura de pedido na Análise ADM
+Branch codex/compras, commit 866df20. Dashboard, painel orçamentário e painel de estimativas. Conferir seção administrativa aberta e estimativas recolhidas ao abrir uma solicitação estruturada pela fila. Layout, navegação e tipos aprovados. Sem migração.
