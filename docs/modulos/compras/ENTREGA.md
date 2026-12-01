@@ -722,3 +722,6 @@ Branch codex/compras, commit c31b620. Entrada pelo gerenciador de rascunhos, per
 
 ## Ordem de preenchimento
 Branch codex/compras, commit fb081bb. No assistente e na revisão, as verificações do setor seguem os itens. Testes de orçamento simplificado, workflow e tipos aprovados. Sem migração.
+
+## Acesso à edição de itens
+Branch codex/compras, commit 853d291. Atalho junto à tabela, foco nos itens e orientação ao setor após reenvio. Tipos e workflow aprovados. Sem migração.
