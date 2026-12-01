@@ -666,3 +666,7 @@ Branch `codex/compras`, commit `2abfd90`. Arquivo compartilhado `app/budget-requ
 ## Botão de envio para a análise
 
 Branch codex/compras, commit 60a693f. Arquivo compartilhado app/budget-request-form.tsx. Conferir o botão “Enviar para a análise” ao final de uma nova solicitação. Teste de layout aprovado. Sem migrações.
+
+## Status inicial da solicitação
+
+Branch codex/compras, commit 5b63056. Em app/model.ts, pending aparece como “Aguardando análise da Diretoria Administrativa”. Verificar a etiqueta do pedido após o envio. Rótulo e teste de fluxo validados. Sem migrações.
