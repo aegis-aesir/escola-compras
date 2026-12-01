@@ -713,3 +713,6 @@ Branch codex/compras, commit f4ed20a. Navegação, descrição do dashboard e te
 
 ## Arquivamento das notificações lidas
 Branch codex/compras, commit aa93dd0. Central, estilos, consulta de notificações e teste D1. A leitura individual leva o aviso para Arquivadas. A central exibe até 80 avisos por lista. Testes de notificações e tipos aprovados. Sem migração.
+
+## Atualização de anexos pelo setor
+Branch codex/compras, commit e8e92ac. Painel, API de arquivos e testes de anexos. Substituição com histórico e envio durante análise administrativa. Tipos e testes D1/R2 aprovados. Sem migração.
