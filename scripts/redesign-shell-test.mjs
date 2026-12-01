@@ -4,7 +4,7 @@ import {build} from 'esbuild';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 
-await build({entryPoints:['app/dashboard-shell-state.ts'],outdir:'outputs/redesign-shell',bundle:true,platform:'node',format:'esm',outExtension:{'.js':'.mjs'}});
+await build({entryPoints:['app/dashboard-shell-state.ts','app/system-version.ts'],outdir:'outputs/redesign-shell',bundle:true,platform:'node',format:'esm',outExtension:{'.js':'.mjs'}});
 const state=await import('../outputs/redesign-shell/dashboard-shell-state.mjs');
 
 await build({entryPoints:['app/dashboard-shell.tsx'],outfile:'outputs/redesign-shell/dashboard-shell.mjs',bundle:true,platform:'node',format:'esm',external:['react','react-dom','lucide-react']});
@@ -30,7 +30,8 @@ for(const auxiliary of ['Fornecedores','Agente WhatsApp','Arquivadas','Configura
 assert.match(adminMarkup,/aria-label="Abrir opções do usuário"/,'Configurações deve ficar na área do usuário');
 assert.match(adminMarkup,/>Configurações</,'Master mantém o acesso às configurações');
 for(const label of ['Abrir configurações','Alterar senha','Sair'])assert.match(adminMarkup,new RegExp(`aria-label="${label}"`),`opção ${label} precisa de nome acessível`);
-assert.match(adminMarkup,/Versão 2026\.11\.13\.6/,'a versão do sistema precisa permanecer visível na área autenticada');
+const {SYSTEM_VERSION}=await import('../outputs/redesign-shell/system-version.mjs');
+assert.ok(adminMarkup.includes('Versão '+SYSTEM_VERSION),'o painel deve exibir a versão vigente do sistema');
 
 const sectorMarkup=renderShell('solicitante','requests',['requests']);
 assert.match(sectorMarkup,/aria-label="Minhas solicitações"/,'Setor recebe uma única área contínua de acompanhamento');

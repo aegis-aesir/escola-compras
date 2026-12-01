@@ -394,3 +394,44 @@ td,td small,.title-link,.member-row,.supplier p,.integration-banner p {overflow-
 .inbox-panel{display:grid;gap:1rem}.inbox-filters{display:grid;grid-template-columns:minmax(12rem,1fr) 2fr minmax(10rem,1fr);gap:.75rem}.inbox-filters .field{margin:0}.inbox-group{border:1px solid var(--border);border-radius:.65rem;overflow:hidden}.inbox-group h3{font-size:1rem;margin:0;padding:.8rem 1rem;background:var(--surface-soft,transparent)}.inbox-group h3 small{font-weight:400;opacity:.75}.inbox-message-row{padding:0 1rem;border-top:1px solid var(--border)}.inbox-message-row>summary{display:flex;justify-content:space-between;gap:1rem;cursor:pointer;padding:.85rem 0;list-style:revert}.inbox-message-row[open]{padding-bottom:1rem}.inbox-original,.inbox-import,.inbox-technical{border:1px solid var(--border);border-radius:.6rem;padding:.9rem}.inbox-original>summary,.inbox-import>summary,.inbox-technical>summary{cursor:pointer;font-weight:600}.inbox-original[open]>summary,.inbox-import[open]>summary,.inbox-technical[open]>summary{margin-bottom:1rem}.inbox-technical{margin-top:1.5rem}.inbox-editor{display:grid;gap:.8rem;margin-top:1rem}.inbox-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}.inbox-editor input,.inbox-editor select,.inbox-editor textarea{max-width:100%;min-width:0}.inbox-editor td input{width:8rem}.inbox-editor td small{display:block}.inbox-warnings{margin:0;padding-left:1.3rem}.inbox-editor .field{margin:0}.inbox-import form{display:grid;gap:.8rem}.inbox-group .integration-message{max-height:24rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:700px){.inbox-filters,.inbox-form-grid{grid-template-columns:1fr}.inbox-message-row>summary{flex-direction:column;gap:.25rem}.inbox-group h3{line-height:1.5}.inbox-message-row{padding-inline:.6rem}}
 .inbox-help>summary{cursor:pointer;font-weight:600}.inbox-help[open]>summary{margin-bottom:1rem}
+
+@media (max-width: 600px) {
+  .login-shell {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 62px 14px 18px;
+  }
+  .login-card { min-width: 0; padding: 22px 18px; }
+  .login-identity { margin-bottom: 14px; }
+  .login-logo-frame { width: 76px; height: 76px; }
+  .login-heading { margin-bottom: 20px; }
+  .login-card input, .login-card select { min-height: 48px; font-size: 16px; }
+  .login-card select { text-overflow: ellipsis; }
+  .login-password-toggle { width: 44px; height: 44px; right: 0; }
+  .login-submit { min-height: 48px; font-size: 15px; }
+  .login-help { font-size: 12px; }
+  .login-appearance { top: 9px; right: 14px; }
+  .login-appearance .appearance-trigger,
+  .topbar .icon-button, .topbar .appearance-trigger { min-width: 44px; min-height: 44px; }
+
+  .metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); }
+  .metric { padding: 14px; overflow-wrap: anywhere; }
+  .metric-top { font-size: 12px; }
+  .metric-icon { display: none; }
+  .metric > strong { font-size: 22px; }
+  .metric > small { font-size: 12px; }
+
+  .overview-grid { grid-template-columns: minmax(0, 1fr); }
+  .overview-grid .panel-heading { flex-wrap: wrap; gap: 4px 12px; }
+  .overview-grid .text-button { min-height: 44px; }
+  .home-requests table { display: block; min-width: 0; }
+  .home-requests thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .home-requests tbody { display: block; }
+  .home-requests tr { position: relative; display: grid; gap: 6px; padding: 12px 16px; border-top: 1px solid var(--line); }
+  .home-requests td { display: block; min-width: 0; padding: 0; border: 0; white-space: normal; font-size: 13px; }
+  .home-requests td:first-child { padding-right: 48px; }
+  .home-requests td[data-label]::before { content: attr(data-label) " · "; color: var(--muted); }
+  .home-requests td:last-child { position: absolute; top: 12px; right: 12px; }
+  .home-requests .icon-button, .home-requests .title-link { min-height: 44px; }
+  .home-requests .icon-button { min-width: 44px; }
+  .home-requests .badge { max-width: 100%; white-space: normal; }
+}
