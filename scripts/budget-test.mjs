@@ -12,7 +12,7 @@ const { parseBudgetForm, parseManagement, requestedTotal, subscriptionTotal, mon
 const items = [{ name: 'Papel', quantity: 3, unit: 'resma', spec: 'A4', brand: 'Padrão solicitado', estimatedUnitPrice: 10.15 }];
 const common = {
   referenceMonth: '2026-12', situation: 'Nova', origin: 'Planejada', responsible: 'Responsável do setor', role: 'Coordenação', contact: 'ramal 12',
-  purpose: 'Reposição para as atividades', consequences: 'Atividades sem material', expectedBenefits: 'Continuidade das aulas', deliveryLocation: 'Almoxarifado',
+  purpose: 'Reposição para as atividades', deliveryLocation: 'Almoxarifado',
   requestPriority: 'Essencial', nature: 'Eventual', budgetForecast: 'Prevista', requestType: 'Compra', connection: 'Pedagógico',
   stockVerified: true, duplicationVerified: true, quantityVerified: true, documentsAvailable: 'Não', documentsReason: 'Não há documento adicional para este material.',
 };

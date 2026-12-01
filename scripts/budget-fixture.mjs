@@ -2,7 +2,7 @@
 export function budgetFixture(kind = 'monthly') {
   const fields = {
     referenceMonth: '2026-12', situation: 'Nova', origin: 'Planejada', responsible: 'Responsável TESTE LOCAL', role: 'Coordenação de teste', contact: 'Ramal fictício 123',
-    deliveryLocation: 'Almoxarifado TESTE LOCAL', purpose: 'Reposição de material para validação local', consequences: 'Atividades fictícias sem material', expectedBenefits: 'Continuidade das atividades de teste',
+    deliveryLocation: 'Almoxarifado TESTE LOCAL', purpose: 'Reposição de material para validação local',
     requestPriority: 'Essencial', nature: 'Eventual', budgetForecast: 'Prevista', requestType: 'Compra', connection: 'Pedagógico',
     stockVerified: true, duplicationVerified: true, quantityVerified: true, documentsAvailable: 'Não', documentsReason: 'Não existem documentos adicionais para esta solicitação fictícia.',
   };
