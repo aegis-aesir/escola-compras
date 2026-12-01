@@ -672,3 +672,7 @@ Branch codex/compras, commit 60a693f. Arquivo compartilhado app/budget-request-f
 Branch codex/compras, commit 5b63056. Em app/model.ts, pending aparece como “Aguardando análise da Diretoria Administrativa”. Verificar a etiqueta do pedido após o envio. Rótulo e teste de fluxo validados. Sem migrações.
 
 Etiqueta inicial encurtada para “Aguardando análise” em app/model.ts, branch codex/compras, commit a6df7b1. Sem migração. Conferir a coluna Status em Minhas solicitações.
+
+## Envio de vários anexos
+
+Branch codex/compras, commit aac1406. Em app/budget-record-panel.tsx, selecionar vários arquivos e enviar. Conferir contagem de sucessos e nomes em caso de falha parcial. Testado em Chromium, teste de arquivos D1/R2 local, layout e TypeScript. Sem migração.
