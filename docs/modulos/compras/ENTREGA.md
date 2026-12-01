@@ -710,3 +710,6 @@ Branch codex/compras, commit f7bbac5. Dashboard e CSS de apresentação. Conferi
 
 ## Estimativas executadas na aba Estimativa
 Branch codex/compras, commit f4ed20a. Navegação, descrição do dashboard e teste de filas. Verificar exclusividade da lista, pendência, revisão de quantidades e envio à DG. Testes e tipos aprovados. Sem migração.
+
+## Arquivamento das notificações lidas
+Branch codex/compras, commit aa93dd0. Central, estilos, consulta de notificações e teste D1. A leitura individual leva o aviso para Arquivadas. A central exibe até 80 avisos por lista. Testes de notificações e tipos aprovados. Sem migração.
