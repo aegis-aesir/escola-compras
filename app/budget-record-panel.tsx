@@ -18,19 +18,37 @@ export function Attachments({request,data,busy,beforeUpload,onUploading,children
  async function refresh(){setLoading(true);setError('');try{setFiles(await fetchFiles(request.id))}catch(e){setError(e instanceof Error?e.message:'Não foi possível consultar os anexos.')}finally{setLoading(false)}}
  useEffect(()=>{const controller=new AbortController();fetchFiles(request.id,controller.signal).then(found=>{if(!controller.signal.aborted)setFiles(found)}).catch(e=>{if(!controller.signal.aborted)setError(e instanceof Error?e.message:'Não foi possível consultar os anexos.')}).finally(()=>{if(!controller.signal.aborted)setLoading(false)});return()=>controller.abort()},[request.id]);
  async function upload(){
-  const file=fileInput.current?.files?.[0];setNotice('');setError('');
-  if(!file?.size){setError('Selecione um arquivo para enviar.');return}
-  if(file.size>5*1024*1024){setError('O arquivo ultrapassa o limite de 5 MB.');return}
-  const values=new FormData();values.set('file',file);values.set('requestId',request.id);values.set('visibility',internal?visibility:'request');
+  const selected=Array.from(fileInput.current?.files??[]);
+  setNotice('');setError('');
+  if(!selected.length){setError('Selecione pelo menos um arquivo.');return}
   setUploading(true);onUploading?.(true);
-  try{if(beforeUpload&&!await beforeUpload())throw new Error('Salve o rascunho antes de enviar o anexo.');const response=await fetch('/api/files',{method:'POST',body:values});const body=await response.json() as {error?:string};if(!response.ok)throw new Error(body.error||'Não foi possível enviar o arquivo.');if(fileInput.current)fileInput.current.value='';await refresh();setNotice('Anexo enviado e vinculado à solicitação.')}catch(e){setError(e instanceof Error?e.message:'Não foi possível enviar o arquivo.')}finally{setUploading(false);onUploading?.(false)}
+  try{
+   if(beforeUpload&&!await beforeUpload())throw new Error('Salve o rascunho antes de enviar os anexos.');
+   const failures:string[]=[];
+   let sent=0;
+   for(const file of selected){
+    try{
+     if(!file.size)throw new Error('Arquivo vazio.');
+     if(file.size>5*1024*1024)throw new Error('O arquivo ultrapassa o limite de 5 MB.');
+     const values=new FormData();
+     values.set('file',file);values.set('requestId',request.id);values.set('visibility',internal?visibility:'request');
+     const response=await fetch('/api/files',{method:'POST',body:values});
+     if(!response.ok){const body=await response.json() as {error?:string};throw new Error(body.error||'Envio recusado.')}
+     sent++;
+    }catch(e){failures.push(file.name+' — '+(e instanceof Error?e.message:'Falha no envio.'))}
+   }
+   if(fileInput.current)fileInput.current.value='';
+   if(sent){await refresh();setNotice(sent===1?'1 anexo enviado.':sent+' anexos enviados.')}
+   if(failures.length)setError(previous=>[previous,'Envio não confirmado: '+failures.join('; ')].filter(Boolean).join(' '));
+  }catch(e){setError(e instanceof Error?e.message:'Não foi possível enviar os anexos.')}
+  finally{setUploading(false);onUploading?.(false)}
  }
- return <section className="budget-section budget-attachments"><h3><Paperclip size={16}/> Anexos da solicitação (opcional)</h3><p className="muted">Adicione fotos do item, referências ou documentos que ajudem a explicar a necessidade. Até 5 MB por arquivo; PDF, PNG, JPG, DOCX, XLSX, PPTX, XML, TXT ou CSV.</p>
+ return <section className="budget-section budget-attachments"><h3><Paperclip size={16}/> Anexos da solicitação (opcional)</h3><p className="muted">Selecione um ou mais arquivos para anexar à solicitação. Até 5 MB por arquivo; PDF, PNG, JPG, DOCX, XLSX, PPTX, XML, TXT ou CSV.</p>
  {loading?<p className="muted" role="status">Consultando anexos…</p>:files.length?<ul className="budget-file-list">{files.map(file=><li key={file.id}><div><a href={'/api/files/'+encodeURIComponent(file.id)} download><Download size={14}/>{file.name}</a><small>{(file.size/1024).toLocaleString('pt-BR',{maximumFractionDigits:1})} KB · {file.author} · {date(file.at)}{file.visibility==='internal'?' · Uso interno':''}</small></div></li>)}</ul>:!error&&<p className="muted">Nenhum anexo enviado.</p>}
  {error&&<div className="alert error" role="alert">{error}<button className="text-button" type="button" disabled={loading||uploading} onClick={()=>void refresh()}><RefreshCw size={14}/>Atualizar lista</button></div>}
  {notice&&<p className="alert success" role="status">{notice}</p>}
  {(!request.archived&&(internal||request.status==='draft'||(data.me.role==='solicitante'&&['estimating','pending','correction','deferred'].includes(request.status))))&&<div>
- <div className="budget-fields"><BudgetField label="Arquivo"><input ref={fileInput} name="attachment" type="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx,.pptx,.xml,.txt,.csv" disabled={busy||uploading}/></BudgetField>{internal&&<BudgetField label="Quem pode ver"><select value={visibility} onChange={e=>setVisibility(e.target.value)} disabled={busy||uploading}><option value="request">Setor, Diretoria Geral e gestão</option><option value="internal">Somente gestão e Financeiro</option></select></BudgetField>}</div><button type="button" className="button secondary" disabled={busy||uploading} onClick={()=>void upload()}>{uploading?'Enviando…':'Enviar anexo'}</button></div>}
+ <div className="budget-fields"><BudgetField label="Arquivos"><input multiple ref={fileInput} name="attachment" type="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx,.pptx,.xml,.txt,.csv" disabled={busy||uploading}/></BudgetField>{internal&&<BudgetField label="Quem pode ver"><select value={visibility} onChange={e=>setVisibility(e.target.value)} disabled={busy||uploading}><option value="request">Setor, Diretoria Geral e gestão</option><option value="internal">Somente gestão e Financeiro</option></select></BudgetField>}</div><button type="button" className="button secondary" disabled={busy||uploading} onClick={()=>void upload()}>{uploading?'Enviando…':'Enviar anexos'}</button></div>}
  {children}</section>;
 }
 
