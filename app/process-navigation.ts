@@ -62,16 +62,16 @@ export function contextualActionsForView(view:ProcessView,role:Member['role']):C
   return [];
 }
 
-export function requestMatchesView(request:Pick<Purchase,'status'|'archived'|'generalApproval'>,view:ProcessView,role:Member['role']):boolean{
+export function requestMatchesView(request:Pick<Purchase,'status'|'archived'|'generalApproval'|'pendingClarification'>,view:ProcessView,role:Member['role']):boolean{
   if(view==='archives')return !!request.archived;
   if(request.archived)return false;
   if(role==='financeiro'&&!request.generalApproval)return false;
   if(view==='requests'){
     if(role==='solicitante')return true;
     if(role==='financeiro')return !['execution','approved','ordered','received'].includes(request.status);
-    return ['correction','deferred','rejected'].includes(request.status);
+    return !!request.pendingClarification || ['correction','deferred','rejected'].includes(request.status);
   }
-  if(view==='analysis')return ['pending','admin_review'].includes(request.status);
+  if(view==='analysis')return !request.pendingClarification && ['pending','admin_review'].includes(request.status);
   if(view==='estimates')return request.status==='estimating';
   if(view==='general_approval')return request.status==='general_review';
   if(view==='quotes')return ['quoting','national'].includes(request.status);

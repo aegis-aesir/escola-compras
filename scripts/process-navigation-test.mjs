@@ -61,6 +61,12 @@ for(const [status,expectedView] of Object.entries(administrativeStatusView)){
   assert.equal(navigation.requestMatchesView(request,'requests','solicitante'),true,`Setor continua acompanhando ${status}`);
 }
 
+for(const status of ['pending','admin_review']){
+  const request={status,pendingClarification:true};
+  assert.equal(navigation.requestMatchesView(request,'analysis','administrativo'),false);
+  assert.equal(navigation.requestMatchesView(request,'requests','administrativo'),true);
+  assert.equal(navigation.requestMatchesView({...request,pendingClarification:false},'analysis','administrativo'),true);
+}
 assert.equal(navigation.requestMatchesView({status:'general_review',archived:null},'general_approval','geral'),true);
 assert.equal(navigation.requestMatchesView({status:'admin_review',archived:null},'general_approval','geral'),false);
 assert.equal(navigation.requestMatchesView({status:'admin_review',archived:null,generalReturn:{reason:'Apurar quantidade',actor:'Diretora Geral',at:'2026-11-12T12:00:00.000Z'}},'analysis','administrativo'),true,'pedido devolvido pela Diretoria Geral volta à etapa da Diretoria Administrativa');
