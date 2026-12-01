@@ -662,3 +662,7 @@ Branch `codex/compras`, commit `8b0fe52`. A lista padrão em `app/supplier-disco
 ## Seletor de unidade nos itens
 
 Branch `codex/compras`, commit `2abfd90`. Arquivo compartilhado `app/budget-request-form.tsx`. Sem migrações. Verificar a seleção em cada item, a opção Outra unidade e a abertura de rascunho com unidade personalizada. Teste de layout do formulário e TypeScript passaram.
+
+## Botão de envio para a análise
+
+Branch codex/compras, commit 60a693f. Arquivo compartilhado app/budget-request-form.tsx. Conferir o botão “Enviar para a análise” ao final de uma nova solicitação. Teste de layout aprovado. Sem migrações.
