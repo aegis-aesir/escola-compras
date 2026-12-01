@@ -683,3 +683,6 @@ Branch codex/compras, commit 3a3e3b6. Modelo, projeção de acesso, API data, va
 
 ## Etiqueta Com pendência
 Branch codex/compras, commit 5cd2e53. Modelo, acesso, workflow orçamentário, API e painel. Testes administrativos, fluxo e tipos aprovados. Conferir etiqueta e filtro enquanto houver complementação pendente. Sem migração.
+
+## Revisar quantidades
+Branch codex/compras, commit 15891a0. Modelo, acesso, workflow, API e dashboard. Conferir quantidade marcada adequada com redução por item. Testes administrativos, quantidades e tipos aprovados. Sem migração.
