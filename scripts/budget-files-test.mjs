@@ -16,7 +16,15 @@ try{
  await put('req1','request',{authorId:'user:setor',status:'estimating'});
  await put('req2','request',{authorId:'user:outro',status:'general_review'});
  const call=(path='',user,init={})=>api.filesEndpoint(new Request('https://example.com/api/files'+path,{...init,headers:{...(user?{Cookie:cookies[user]}:{}),...(init.headers||{})}}),env);
- const upload=(user,requestId,visibility='request',name='teste.pdf',contents='%PDF-1.4 TESTE')=>{const f=new FormData();f.set('requestId',requestId);f.set('visibility',visibility);f.set('file',new File([contents],name,{type:'application/pdf'}));return call('',user,{method:'POST',headers:{Origin:'https://example.com'},body:f})};
+ const upload=(user,requestId,visibility='request',name='teste.pdf',contents='%PDF-1.4 TESTE',replaces='')=>{const f=new FormData();f.set('requestId',requestId);f.set('replaces',replaces);f.set('visibility',visibility);f.set('file',new File([contents],name,{type:'application/pdf'}));return call('',user,{method:'POST',headers:{Origin:'https://example.com'},body:f})};
+ await put('ti','request',{authorId:'user:setor',status:'admin_review'});
+ const original=await upload('setor','ti');assert.equal(original.status,200);
+ const old=(await original.json()).id;
+ const replace=()=>upload('setor','ti','request','novo.pdf','%PDF-1.4 novo',old);
+ assert.equal((await replace()).status,200);
+ assert.equal((await replace()).status,400);
+ assert.equal((await call('/'+old,'setor')).status,200);
+ assert.equal((await (await call('?requestId=ti','setor')).json()).files.filter(f=>f.replaces===old).length,1);
  await put('draft1','request_draft',{authorId:'user:setor',status:'draft',values:{title:''}});
  assert.equal((await upload('outro','draft1')).status,404);
  assert.equal((await call('?requestId=draft1','master')).status,200);

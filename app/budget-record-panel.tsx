@@ -9,10 +9,11 @@ import { estimateSendBlockMessage } from './estimate-lines';
 import { BudgetField, BudgetFields, budgetKindLabels } from './budget-request-form';
 
 const date=(value:string)=>value?new Date(value).toLocaleString('pt-BR',{timeZone:'America/Manaus'}):'Não informado';
-type AttachedFile={id:string;name:string;size:number;visibility:'request'|'internal';at:string;author:string};
+type AttachedFile={id:string;replaces?:string;name:string;size:number;visibility:'request'|'internal';at:string;author:string};
 async function fetchFiles(requestId:string,signal?:AbortSignal){const response=await fetch(`/api/files?requestId=${encodeURIComponent(requestId)}`,{cache:'no-store',signal});const body=await response.json() as {files?:AttachedFile[];error?:string};if(!response.ok)throw new Error(body.error||'Não foi possível consultar os anexos.');return body.files??[]}
 export function Attachments({request,data,busy,beforeUpload,onUploading,children}:{request:Pick<Purchase,'id'|'archived'>&{status:string};data:Snapshot;busy:boolean;children?:ReactNode;beforeUpload?:()=>Promise<boolean>;onUploading?:(busy:boolean)=>void}){
  const [files,setFiles]=useState<AttachedFile[]>([]),[error,setError]=useState(''),[loading,setLoading]=useState(true),[uploading,setUploading]=useState(false),[notice,setNotice]=useState(''),[visibility,setVisibility]=useState('request');
+ const [replaces,setReplaces]=useState('');
  const fileInput=useRef<HTMLInputElement>(null);
  const internal=request.status!=='draft'&&['admin','administrativo'].includes(data.me.role);
  async function refresh(){setLoading(true);setError('');try{setFiles(await fetchFiles(request.id))}catch(e){setError(e instanceof Error?e.message:'Não foi possível consultar os anexos.')}finally{setLoading(false)}}
@@ -21,6 +22,7 @@ export function Attachments({request,data,busy,beforeUpload,onUploading,children
   const selected=Array.from(fileInput.current?.files??[]);
   setNotice('');setError('');
   if(!selected.length){setError('Selecione pelo menos um arquivo.');return}
+  if(replaces&&selected.length!==1){setError('Selecione um único arquivo para substituir o anexo.');return}
   setUploading(true);onUploading?.(true);
   try{
    if(beforeUpload&&!await beforeUpload())throw new Error('Salve o rascunho antes de enviar os anexos.');
@@ -31,6 +33,7 @@ export function Attachments({request,data,busy,beforeUpload,onUploading,children
      if(!file.size)throw new Error('Arquivo vazio.');
      if(file.size>5*1024*1024)throw new Error('O arquivo ultrapassa o limite de 5 MB.');
      const values=new FormData();
+     if(replaces)values.set('replaces',replaces);
      values.set('file',file);values.set('requestId',request.id);values.set('visibility',internal?visibility:'request');
      const response=await fetch('/api/files',{method:'POST',body:values});
      if(!response.ok){const body=await response.json() as {error?:string};throw new Error(body.error||'Envio recusado.')}
@@ -38,17 +41,17 @@ export function Attachments({request,data,busy,beforeUpload,onUploading,children
     }catch(e){failures.push(file.name+' — '+(e instanceof Error?e.message:'Falha no envio.'))}
    }
    if(fileInput.current)fileInput.current.value='';
-   if(sent){await refresh();setNotice(sent===1?'1 anexo enviado.':sent+' anexos enviados.')}
+   if(sent){setReplaces('');await refresh();setNotice(sent===1?'1 anexo enviado.':sent+' anexos enviados.')}
    if(failures.length)setError(previous=>[previous,'Envio não confirmado: '+failures.join('; ')].filter(Boolean).join(' '));
   }catch(e){setError(e instanceof Error?e.message:'Não foi possível enviar os anexos.')}
   finally{setUploading(false);onUploading?.(false)}
  }
  return <section className="budget-section budget-attachments"><h3><Paperclip size={16}/> Anexos da solicitação (opcional)</h3><p className="muted">Selecione um ou mais arquivos para anexar à solicitação. Até 5 MB por arquivo; PDF, PNG, JPG, DOCX, XLSX, PPTX, XML, TXT ou CSV.</p>
- {loading?<p className="muted" role="status">Consultando anexos…</p>:files.length?<ul className="budget-file-list">{files.map(file=><li key={file.id}><div><a href={'/api/files/'+encodeURIComponent(file.id)} download><Download size={14}/>{file.name}</a><small>{(file.size/1024).toLocaleString('pt-BR',{maximumFractionDigits:1})} KB · {file.author} · {date(file.at)}{file.visibility==='internal'?' · Uso interno':''}</small></div></li>)}</ul>:!error&&<p className="muted">Nenhum anexo enviado.</p>}
+ {loading?<p className="muted" role="status">Consultando anexos…</p>:files.length?<ul className="budget-file-list">{files.map(file=><li key={file.id}><div><a href={'/api/files/'+encodeURIComponent(file.id)} download><Download size={14}/>{file.name}</a>{files.some(next=>next.replaces===file.id)&&<small>Versão anterior</small>}<small>{(file.size/1024).toLocaleString('pt-BR',{maximumFractionDigits:1})} KB · {file.author} · {date(file.at)}{file.visibility==='internal'?' · Uso interno':''}</small></div></li>)}</ul>:!error&&<p className="muted">Nenhum anexo enviado.</p>}
  {error&&<div className="alert error" role="alert">{error}<button className="text-button" type="button" disabled={loading||uploading} onClick={()=>void refresh()}><RefreshCw size={14}/>Atualizar lista</button></div>}
  {notice&&<p className="alert success" role="status">{notice}</p>}
- {(!request.archived&&(internal||request.status==='draft'||(data.me.role==='solicitante'&&['estimating','pending','correction','deferred'].includes(request.status))))&&<div>
- <div className="budget-fields"><BudgetField label="Arquivos"><input multiple ref={fileInput} name="attachment" type="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx,.pptx,.xml,.txt,.csv" disabled={busy||uploading}/></BudgetField>{internal&&<BudgetField label="Quem pode ver"><select value={visibility} onChange={e=>setVisibility(e.target.value)} disabled={busy||uploading}><option value="request">Setor, Diretoria Geral e gestão</option><option value="internal">Somente gestão e Financeiro</option></select></BudgetField>}</div><button type="button" className="button secondary" disabled={busy||uploading} onClick={()=>void upload()}>{uploading?'Enviando…':'Enviar anexos'}</button></div>}
+ {(!request.archived&&(internal||request.status==='draft'||(data.me.role==='solicitante'&&['estimating','pending','admin_review','correction','deferred'].includes(request.status))))&&<div>
+ <div className="budget-fields"><BudgetField label="Atualizar orçamentos e anexos"><select value={replaces} disabled={busy||uploading} onChange={e=>setReplaces(e.target.value)}><option value="">Adicionar arquivos</option>{files.filter(file=>file.visibility===visibility&&!files.some(next=>next.replaces===file.id)).map(file=><option key={file.id} value={file.id}>Substituir {file.name}</option>)}</select></BudgetField><BudgetField label="Arquivos"><input multiple={!replaces} ref={fileInput} name="attachment" type="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx,.pptx,.xml,.txt,.csv" disabled={busy||uploading}/></BudgetField>{internal&&<BudgetField label="Quem pode ver"><select value={visibility} onChange={e=>{setVisibility(e.target.value);setReplaces('')}} disabled={busy||uploading}><option value="request">Setor, Diretoria Geral e gestão</option><option value="internal">Somente gestão e Financeiro</option></select></BudgetField>}</div><button type="button" className="button secondary" disabled={busy||uploading} onClick={()=>void upload()}>{uploading?'Enviando…':replaces?'Enviar nova versão':'Enviar anexos'}</button></div>}
  {children}</section>;
 }
 

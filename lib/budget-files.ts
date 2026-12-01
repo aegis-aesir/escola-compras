@@ -72,7 +72,7 @@ export async function filesEndpoint(req:Request,env:FileEnv){
     const r=await accessible(db,requestId,user);
     if(r.status==='draft'&&visibility!=='request')throw new FileError('Anexos do rascunho são documentos da solicitação.',403);
     if(r.archived||r.archivedAt)throw new FileError('Solicitação arquivada. Restaure antes de enviar anexos.',409);
-    if(!management(user)&&(visibility!=='request'||!['draft','estimating','pending','correction','deferred'].includes(r.status)))throw new FileError('Seu perfil não pode alterar documentos nesta etapa.',403);
+    if(!management(user)&&(visibility!=='request'||!['draft','estimating','pending','admin_review','correction','deferred'].includes(r.status)))throw new FileError('Seu perfil não pode alterar documentos nesta etapa.',403);
     const month=String(r.management?.referenceMonth||r.form?.fields.referenceMonth||'');
     if(await db.prepare("SELECT id FROM records WHERE kind='budget_closing' AND json_extract(data,'$.month')=? AND json_extract(data,'$.status')='Concluído'").bind(month).first())throw new FileError('Reabra o fechamento mensal antes de anexar documentos.');
     const file=form.get('file');if(!file||typeof file==='string')throw new FileError('Selecione um arquivo.');
@@ -80,14 +80,16 @@ export async function filesEndpoint(req:Request,env:FileEnv){
     const bytes=new Uint8Array(await file.arrayBuffer()),name=file.name.replace(/[\u0000-\u001f\u007f/\\]/g,'_').slice(0,180);
     if(!validFile(name,bytes))throw new FileError('Tipo ou conteúdo inválido. Use PDF, PNG, JPG, DOCX, XLSX, PPTX, XML, TXT ou CSV.');
     const id=crypto.randomUUID(),at=new Date().toISOString(),key='requests/'+requestId+'/'+id;
-    const data={requestId,key,name,size:file.size,visibility,author:user.name,at};
+    const replaces=String(form.get('replaces')||'');
+    if(replaces&&!await db.prepare("SELECT id FROM records WHERE id=? AND kind='budget_file' AND json_extract(data,'$.requestId')=? AND json_extract(data,'$.visibility')=?").bind(replaces,requestId,visibility).first())throw new FileError('Selecione um anexo desta solicitação.');
+    const data={requestId,key,name,size:file.size,visibility,author:user.name,at,...(replaces?{replaces}:{})};
     await env.BUCKET.put(key,bytes,{httpMetadata:{contentType:'application/octet-stream'}});
     try{
       const result=await db.batch([
-        db.prepare("INSERT INTO records(id,kind,data,version) SELECT ?,'budget_file',?,1 WHERE (SELECT COUNT(*) FROM records WHERE kind='budget_file' AND json_extract(data,'$.requestId')=?)<20 AND EXISTS(SELECT 1 FROM records WHERE id=? AND version=?) AND EXISTS(SELECT 1 FROM records WHERE id=? AND kind IN ('request','request_draft') AND version=?) AND NOT EXISTS(SELECT 1 FROM records WHERE kind='budget_closing' AND json_extract(data,'$.month')=? AND json_extract(data,'$.status')='Concluído')").bind(id,JSON.stringify(data),requestId,user.id,user.version,requestId,r.version,month),
-        db.prepare('INSERT INTO audit(id,entity,actor,action,at) SELECT ?,?,?,?,? WHERE changes()=1').bind(crypto.randomUUID(),requestId,user.name,'Documento anexado: '+name+' · '+visibility,at),
+        db.prepare("INSERT INTO records(id,kind,data,version) SELECT ?,'budget_file',?,1 WHERE NOT EXISTS(SELECT 1 FROM records WHERE kind='budget_file' AND json_extract(data,'$.replaces')=?) AND (SELECT COUNT(*) FROM records WHERE kind='budget_file' AND json_extract(data,'$.requestId')=?)<20 AND EXISTS(SELECT 1 FROM records WHERE id=? AND version=?) AND EXISTS(SELECT 1 FROM records WHERE id=? AND kind IN ('request','request_draft') AND version=?) AND NOT EXISTS(SELECT 1 FROM records WHERE kind='budget_closing' AND json_extract(data,'$.month')=? AND json_extract(data,'$.status')='Concluído')").bind(id,JSON.stringify(data),replaces,requestId,user.id,user.version,requestId,r.version,month),
+        db.prepare('INSERT INTO audit(id,entity,actor,action,at) SELECT ?,?,?,?,? WHERE changes()=1').bind(crypto.randomUUID(),requestId,user.name,(replaces?'Nova versão de anexo: ':'Documento anexado: ')+name+' · '+visibility,at),
       ]);
-      if(result[0].meta.changes!==1)throw new FileError('Limite de 20 anexos atingido ou sessão atualizada.');
+      if(result[0].meta.changes!==1)throw new FileError('O anexo já foi atualizado, o limite de 20 arquivos foi atingido ou a sessão mudou.');
     }catch(error){await env.BUCKET.delete(key);throw error}
     return json({ok:true,id});
   }catch(error){return json({error:error instanceof FileError?error.message:'Não foi possível acessar o documento.'},error instanceof FileError?error.status:500)}
