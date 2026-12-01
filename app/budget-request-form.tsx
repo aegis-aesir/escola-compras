@@ -19,6 +19,32 @@ export function BudgetFields({sections,values,onChange,readOnly=false,required=t
  };
  return <>{sections.map(section=><fieldset className="budget-section" key={section.title}><legend>{section.title}</legend><div className="budget-fields">{section.fields.map(f=><div key={f.key} className={f.type==='textarea'?'budget-wide':undefined}><BudgetField label={f.label+(f.required&&!readOnly?' *':'')}>{control(f)}</BudgetField></div>)}</div></fieldset>)}</>;
 }
+const unitOptions = [
+ ['un.', 'Unidade'], ['caixa', 'Caixa'], ['pacote', 'Pacote'], ['resma', 'Resma'],
+ ['rolo', 'Rolo'], ['par', 'Par'], ['jogo', 'Jogo'], ['kit', 'Kit'], ['frasco', 'Frasco'],
+ ['kg', 'Quilograma (kg)'], ['g', 'Grama (g)'], ['L', 'Litro (L)'], ['mL', 'Mililitro (mL)'],
+ ['m', 'Metro (m)'], ['m²', 'Metro quadrado (m²)'], ['hora', 'Hora'], ['diária', 'Diária'],
+ ['serviço', 'Serviço'], ['licença', 'Licença'], ['usuário', 'Usuário'],
+] as const;
+
+function UnitField({unit, onChange}:{unit:string; onChange:(value:string)=>void}) {
+ const [custom, setCustom] = useState(false);
+ const other = custom || !unitOptions.some(([value]) => value === unit);
+ return <>
+  <BudgetField label="Unidade *">
+   <select value={other ? '' : unit} onChange={event => {
+    const value = event.target.value;
+    setCustom(value === '');
+    onChange(value);
+   }}>
+    {unitOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    <option value="">Outra unidade</option>
+   </select>
+  </BudgetField>
+  {other && <BudgetField label="Informe a unidade *"><input required maxLength={30} value={unit} onChange={event => onChange(event.target.value)}/></BudgetField>}
+ </>;
+}
+
 const blankSubscription=():Subscription=>({plan:'',cycle:'Mensal',start:'',end:'',cycles:1,currency:'BRL',pricePerCycle:0});
 const blankItem=(kind:BudgetKind):Item=>({name:'',quantity:1,unit:kind==='digital'?'licença':'un.',spec:'',category:'',...(kind==='digital'?{subscription:blankSubscription()}:{})});
 const blankReference=():PreliminaryReference=>({itemIndex:0,supplier:'',currency:'BRL',reference:''});
@@ -60,7 +86,7 @@ export default function BudgetRequestForm({data,busy,error,onSave,request,draft,
  <p className="muted">{kind==='digital'?'Informe o preço por licença em cada ciclo. O total da vigência multiplica esse preço pela quantidade de licenças e pelos ciclos.':'O valor informado pelo setor é preliminar e permanece separado da estimativa pesquisada na internet.'}</p>
  {items.map((item,index)=><div className="budget-item" key={index}><div className="section-line"><h3>{kind==='digital'?'Assinatura':'Item'} {index+1}</h3><button type="button" className="icon-button" disabled={busy||items.length===1} aria-label={`Remover item ${index+1}`} onClick={()=>removeItem(index)}><Trash2 size={16}/></button></div>
  <BudgetField label={kind==='digital'?'Plataforma / serviço *':'Descrição *'}><input value={item.name} onChange={e=>editItem(index,{name:e.target.value})} required minLength={2} maxLength={160}/></BudgetField>
- <div className="budget-fields"><BudgetField label={kind==='digital'?'Quantidade de licenças / usuários *':'Quantidade *'}><input type="number" value={item.quantity||''} onChange={e=>editItem(index,{quantity:Number(e.target.value)})} required min="1" max="100000" step="1"/></BudgetField><BudgetField label="Unidade *"><input value={item.unit} onChange={e=>editItem(index,{unit:e.target.value})} required maxLength={30}/></BudgetField><BudgetField label="Categoria *"><input value={item.category??''} onChange={e=>editItem(index,{category:e.target.value})} list="supplier-category-options" required minLength={2} maxLength={100}/></BudgetField><BudgetField label="Marca / padrão necessário"><input value={item.brand??''} onChange={e=>editItem(index,{brand:e.target.value})} maxLength={160}/></BudgetField></div>
+ <div className="budget-fields"><BudgetField label={kind==='digital'?'Quantidade de licenças / usuários *':'Quantidade *'}><input type="number" value={item.quantity||''} onChange={e=>editItem(index,{quantity:Number(e.target.value)})} required min="1" max="100000" step="1"/></BudgetField><UnitField unit={item.unit} onChange={unit=>editItem(index,{unit})}/><BudgetField label="Categoria *"><input value={item.category??''} onChange={e=>editItem(index,{category:e.target.value})} list="supplier-category-options" required minLength={2} maxLength={100}/></BudgetField><BudgetField label="Marca / padrão necessário"><input value={item.brand??''} onChange={e=>editItem(index,{brand:e.target.value})} maxLength={160}/></BudgetField></div>
  <BudgetField label="Especificações e requisitos"><textarea value={item.spec} onChange={e=>editItem(index,{spec:e.target.value})} maxLength={500} rows={2}/></BudgetField>
  {kind!=='digital'?<BudgetField label="Valor unitário estimado pelo setor (R$)"><input value={item.estimatedUnitPrice??''} onChange={e=>editItem(index,{estimatedUnitPrice:e.target.value===''?undefined:Number(e.target.value)})} type="number" min="0" max="10000000" step="0.01"/></BudgetField>:<div className="budget-fields">
  <BudgetField label="Plano / licença *"><input value={item.subscription?.plan??''} onChange={e=>editSubscription(index,{plan:e.target.value})} required maxLength={200}/></BudgetField>
