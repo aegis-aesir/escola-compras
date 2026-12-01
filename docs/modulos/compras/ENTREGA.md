@@ -734,3 +734,6 @@ Branch codex/compras, commit 97b5a21. Removido o atalho redundante da tabela. Ti
 
 ## Marca-d’água institucional
 Branch codex/compras, commit 3a4478d. Logo em WebP, fundo do login e painel com 9% de opacidade e recorte lateral. Sem migração.
+
+## Identificação guiada
+Branch codex/compras, commit a9168ad. Título, setor, data opcional e justificativa em passos individuais; revisão completa. Tipos, orçamento simplificado e workflow aprovados. Sem migração.
