@@ -50,17 +50,28 @@ export function callHermesResearch({ host }, request) {
   });
 }
 
-export function hermesTool(body) {
-  if (body.tool === 'web_search') return { op: 'search', query: body.args.query, count: body.args.count };
+export function hermesTool(body, job) {
+  if (body.tool === 'web_search') return { op: 'search', query: body.args.query, count: body.args.count, ...(job?.type === 'estimate_search' ? productContext(job) : {}) };
   if (body.tool === 'web_fetch') return { op: 'extract', url: body.args.url };
   throw new Error('Ferramenta indisponível na rota Hermes.');
+}
+
+function productContext(job) {
+  const criteria = job.researchCriteria;
+  return {
+    item: job.item,
+    ...(job.researchItem ? { researchItem: job.researchItem } : {}),
+    ...(criteria ? { researchCriteria: {
+      searchName: criteria.searchName, minimumRequirements: criteria.minimumRequirements,
+      allowSimilar: criteria.allowSimilar, brandModel: criteria.brandModel, brandPolicy: criteria.brandPolicy,
+    } } : {}),
+  };
 }
 
 export function hermesAnalysis(job, pages) {
   return {
     op: 'analyze',
-    item: job.item,
-    ...(job.researchCriteria ? { researchCriteria: job.researchCriteria, researchItem: job.researchItem } : {}),
+    ...productContext(job),
     ...(job.freightSimulation ? { freightSimulation: job.freightSimulation } : {}),
     pages: pages.map(page => ({ ...page, text: page.text.slice(0, 3500), truncated: page.truncated || page.text.length > 3500 })),
   };

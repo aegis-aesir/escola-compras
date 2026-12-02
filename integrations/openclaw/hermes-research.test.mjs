@@ -24,6 +24,8 @@ test('Hermes recebe somente pesquisa, leitura e análise; o validador continua c
   assert.equal(answer.outcome, 'success');
   assert.equal(answer.priceEvidence.analysis.priceAmount, 29.9);
   assert.deepEqual(calls.map(x => x.op), ['search', 'extract', 'analyze']);
+  assert.deepEqual(calls[0].item, item);
+  assert.deepEqual(calls[2].item, item);
   assert.deepEqual(calls[2].freightSimulation, job.freightSimulation);
   const forged = await executeJob(config, job, gateway, undefined, async (...params) =>
     params[1].op === 'analyze' ? { ...analysis, priceAmount: 1 } : run(...params));

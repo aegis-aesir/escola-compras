@@ -1,0 +1,89 @@
+"""Adaptador stdio do piloto CEEA. Um pedido e uma resposta JSON por execução."""
+import asyncio
+import json
+import os
+import sys
+from pathlib import Path
+from urllib.parse import urlsplit
+
+os.environ["HERMES_HOME"] = "/home/agente/.hermes/profiles/operacional"
+sys.path.insert(0, "/home/agente/.hermes/hermes-agent")
+import hermes_bootstrap
+from tools.web_tools import web_search_tool, web_extract_tool
+
+
+from runpy import run_path
+match = run_path(str(Path(__file__).with_name("product_match.py")))
+
+
+def execute(data):
+    if data.get("op") == "analyze":
+        from providers import get_provider_profile
+        required = ("item","pages")
+        optional = ("researchCriteria","researchItem","freightSimulation")
+        if set(data) - {"op",*required,*optional} or not isinstance(data.get("item"),dict):
+            raise ValueError("entrada de análise inválida")
+        pages = data.get("pages")
+        if not isinstance(pages,list) or not 1 <= len(pages) <= 10:
+            raise ValueError("informe as páginas da análise")
+        for page in pages:
+            if not isinstance(page,dict) or not isinstance(page.get("text"),str) or urlsplit(page["url"]).scheme not in ("https","http"):
+                raise ValueError("página inválida")
+            page["truncated"] = bool(page.get("truncated") or len(page["text"])>3500)
+            page["text"] = page["text"][:3500]
+        payload = {key:data[key] for key in (*required,*optional) if key in data}
+        prompt = Path(__file__).with_name("analysisInstructions.txt").read_text()
+        payload["matchRequirements"] = match["requirements"](data)
+        prompt += match["INSTRUCTIONS"]
+        content = json.dumps(payload,ensure_ascii=False)
+        if len(content)+2*len(prompt)>27000:
+            return {"status":"needs_review","reason":"Texto excede o limite de análise desta execução."}
+        provider = get_provider_profile("claude-subscription-directsdk-experimental")
+        if provider is None:
+            raise RuntimeError("provedor institucional indisponível")
+        client = provider.create_client(command="/home/agente/.local/bin/claude",timeout=120)
+        try:
+            completion = client.chat.completions.create(model="claude-sonnet-5-5",tools=[],messages=[
+                {"role":"system","content":prompt},{"role":"user","content":content}])
+            message = completion.choices[0].message
+            if getattr(message,"tool_calls",None):
+                raise RuntimeError("chamada de ferramenta recusada")
+            answer = json.loads(message.content.strip().removeprefix("```json").removesuffix("```").strip())
+            if not isinstance(answer,dict) or answer.get("status") not in ("verified","to_check","needs_review"):
+                raise ValueError("resposta de análise inválida")
+            if answer["status"]!="needs_review" and answer.get("sourceUrl") not in {p["url"] for p in pages}:
+                raise ValueError("fonte ausente das páginas")
+            return match["validate_match"](data, answer)
+        finally:
+            client.close()
+    if data.get("op") == "search":
+        query = match["search_query"](data)
+        count = data.get("count", 5)
+        if not isinstance(query, str) or not 0 < len(query.strip()) <= 500 or type(count) is not int or not 1 <= count <= 10:
+            raise ValueError("consulta ou quantidade inválida")
+        result = json.loads(web_search_tool(query, count))
+        if not result.get("success"):
+            raise RuntimeError("busca indisponível")
+        return {"results": [{k: row.get(k, "") for k in ("url", "title", "description")}
+                            for row in result["data"]["web"] if urlsplit(row["url"]).scheme in ("http","https")][:count]}
+    if data.get("op") == "extract":
+        url = data["url"]
+        if not isinstance(url,str) or len(url)>4096 or urlsplit(url).scheme not in ("https","http"):
+            raise ValueError("URL inválida")
+        result = json.loads(asyncio.run(web_extract_tool([url], "markdown", 16000)))
+        rows = result.get("results", [])
+        if not rows or rows[0].get("error") or not rows[0].get("content"):
+            raise RuntimeError("extração indisponível")
+        text, marker, _ = rows[0]["content"].partition("\n\n[... middle omitted — see footer ...]")
+        return {"title": rows[0].get("title",""), "text": text, "truncated": bool(marker)}
+    raise ValueError("operação desconhecida")
+
+
+try:
+    raw = sys.stdin.buffer.read(65537)
+    if len(raw)>65536:
+        raise ValueError("entrada muito longa")
+    print(json.dumps(execute(json.loads(raw)),ensure_ascii=False))
+except Exception as exc:
+    print(json.dumps({"error": str(exc) if type(exc) in (RuntimeError, ValueError) else "pedido inválido ou indisponível"}))
+    sys.exit(1)

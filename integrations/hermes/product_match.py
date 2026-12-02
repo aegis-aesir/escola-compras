@@ -1,0 +1,83 @@
+"""Contrato de comparação usado pelo adaptador institucional Hermes."""
+import re
+
+
+def requirements(data):
+    item = data["item"]
+    criteria = data.get("researchCriteria") or {}
+    similar = criteria.get("allowSimilar") is True
+    checks = {"identity": "Mesmo tipo de produto, função, aplicação e compatibilidade do item original: " + item["name"]}
+    if not similar and item.get("spec"):
+        checks["original_spec"] = item["spec"]
+    if criteria.get("minimumRequirements"):
+        checks["minimum"] = criteria["minimumRequirements"]
+    brand = criteria.get("brandModel") if criteria.get("brandPolicy") == "required" else ""
+    if not similar and item.get("brand"):
+        checks["original_brand"] = item["brand"]
+    if brand:
+        checks["required_brand"] = brand
+    subscription = item.get("subscription") or {}
+    for key in ("plan", "cycle"):
+        if subscription.get(key):
+            checks["subscription_" + key] = subscription[key]
+    for key in ("original_spec", "minimum"):
+        if key in checks:
+            parts = [s.strip() for s in re.split(r"[;\n]+", checks[key]) if s.strip()]
+            if len(parts) > 1:
+                del checks[key]
+                checks.update({f"{key}_{i}": s for i, s in enumerate(parts, 1)})
+    return checks
+
+
+INSTRUCTIONS = """
+Regra de identidade para QUALQUER item, prevalece sobre similaridade e to_check acima.
+Compare a oferta principal/variante cujo preço foi lido com cada entrada de matchRequirements.
+Não confunda aparelho com refil/acessório/peça, serviço com material, aplicação ou formatos incompatíveis.
+Para cada chave, examine TODOS os requisitos contidos nela, inclusive medidas, material, capacidade e modelo.
+Use o item original como contexto e aplique só flexibilizações explícitas dos critérios. Marca de referência pode variar
+quando equivalente autorizado. Quantidade do pedido não significa tamanho obrigatório da embalagem.
+Se identidade, algum mínimo ou compatibilidade for contraditório, ambíguo ou sem prova, devolva needs_review sem preço.
+Para verified ou to_check, inclua matchKind ('same' ou 'equivalent') e matchProof, um objeto com EXATAMENTE as chaves
+de matchRequirements. Cada valor é uma lista de trechos literais da MESMA oferta que, juntos, comprovam tudo naquela chave.
+Não use produtos relacionados, termos de navegação ou avaliações de outra variante como prova. Explique a equivalência
+em reason. Sem autorização de similares só aceite same. to_check só serve para incerteza comercial após provar o produto.
+"""
+
+
+def validate_match(data, answer):
+    if answer.get("status") == "needs_review":
+        return answer
+    checks = requirements(data)
+    kind = answer.pop("matchKind", None)
+    proof = answer.pop("matchProof", None)
+    page = next((p for p in data["pages"] if p["url"] == answer.get("sourceUrl")), {})
+    normalize = lambda text: " ".join(text.split())
+    text = normalize(page.get("text", ""))
+    equivalent_allowed = (data.get("researchCriteria") or {}).get("allowSimilar") is True
+    if (answer.get("itemMatches") is not True or kind not in ("same", "equivalent")
+            or (kind == "equivalent" and not equivalent_allowed)
+            or not isinstance(proof, dict) or proof.keys() != checks.keys()):
+        return {"status": "needs_review", "reason": "Identidade ou equivalência autorizada sem comprovação completa."}
+    for key, quotes in proof.items():
+        if not isinstance(quotes, list) or not quotes or not all(
+                isinstance(q, str) and 3 <= len(normalize(q)) <= 2000 and normalize(q) in text for q in quotes):
+            return {"status": "needs_review", "reason": "A página não comprova o requisito: " + checks[key][:300]}
+    return answer
+
+
+def search_query(data):
+    query = data["query"]
+    if not isinstance(query, str):
+        raise ValueError("consulta inválida")
+    item = data.get("item")
+    if not item:
+        return query
+    criteria = data.get("researchCriteria") or {}
+    similar = criteria.get("allowSimilar") is True
+    # Preserve a loja, filtros negativos e o destino antes de limitar a consulta pública.
+    controls = re.findall(r'(?:site:\S+|-"[^"]+"|(?<!\S)-\S+|\bManaus\b)', query, flags=re.I)
+    terms = [*controls, criteria.get("searchName") if similar else item["name"],
+             criteria.get("brandModel") if criteria.get("brandPolicy") == "required" else "",
+             item.get("brand") if not similar else "", criteria.get("minimumRequirements"),
+             item.get("spec") if not similar else "", query]
+    return " ".join(dict.fromkeys(part.strip() for part in terms if part and part.strip()))[:500].rstrip()

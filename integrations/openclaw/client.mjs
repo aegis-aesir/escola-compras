@@ -68,7 +68,7 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
   const hermes=config.hermesResearch;
   const invokeJob=body=>{
     const routed=routeTool(job,body);
-    if(hermes&&routed.agentId==='pesquisa-web')return runHermes(hermes,hermesTool(routed));
+    if(hermes&&routed.agentId==='pesquisa-web')return runHermes(hermes,hermesTool(routed,job));
     return invoke(config,routed,fetcher);
   };
   const analyzeJob=analyze||(hermes
