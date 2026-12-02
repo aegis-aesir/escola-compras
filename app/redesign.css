@@ -483,3 +483,6 @@ td,td small,.title-link,.member-row,.supplier p,.integration-banner p {overflow-
 }
 
 .cost-comparison>div:only-child {grid-column:1/-1}
+
+.approval-estimate {display:grid;gap:4px}
+.approval-estimate strong {font-size:1.35rem;color:var(--accent)}
