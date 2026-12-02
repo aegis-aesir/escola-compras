@@ -779,3 +779,6 @@ Branch codex/compras, commit 91da0f9. Botão associado ao formulário da confer�
 
 ## Origem prevista por item e painel da DG
 Branch codex/compras, commit 8912743. Escolha administrativa de origem AM ou interestadual na estimativa e ocultação de cotação pendente para DG. Tipos, ICMS e workflow aprovados. Sem migração.
+
+## Valor no resumo da aprovação
+Branch codex/compras, commit 3b47550. Total da estimativa no topo do detalhe. Tipos e teste de visualização aprovados. Sem migração.
