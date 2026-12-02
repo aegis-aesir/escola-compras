@@ -40,19 +40,21 @@ test('domínio parecido não conta como loja conhecida', () => {
   assert.deepEqual(prioritizeKnownStores(sources, DEFAULT_KNOWN_STORES), sources);
 });
 
-test('dispenser consulta três lojas separadamente mesmo se a pesquisa geral falhar', async () => {
+test('dispenser consulta quatro lojas separadamente mesmo se a pesquisa geral falhar', async () => {
   const queries = [];
-  const urls = ['https://lojasqueiroz.com.br/dispenser/p', 'https://www.cocil.com.br/higiene/dispenser', 'https://produto.mercadolivre.com.br/MLB-123-dispenser'];
+  const urls = ['https://lojasqueiroz.com.br/dispenser/p', 'https://www.cocil.com.br/higiene/dispenser', 'https://produto.mercadolivre.com.br/MLB-123-dispenser', 'https://www.amazon.com.br/dispenser/dp/B012345678'];
   const run = async (_config, body) => {
     if (body.op === 'search') {
       queries.push(body.query);
       if (!body.query.startsWith('site:')) throw new Error('Busca geral indisponível');
       const domain = body.query.split(' ')[0].slice(5);
+      if (domain === 'amazon.com.br') return { results: ['https://www.amazon.com.br/s?k=dispenser', urls[3]].map(url => ({url})) };
       return { results: urls.filter(url => new URL(url).hostname.endsWith(domain)).map(url => ({ url })) };
     }
     throw new Error('Sem preço disponível');
   };
   const result = await executeJob(bridgeConfig(baseEnv), { ...job, item: { ...item, name: 'Dispenser' }, marketSearch: 'Casa das Correias OR Lojas Queiroz OR Cocil' }, undefined, undefined, run);
+  assert.equal(queries.length,5);
   assert.deepEqual(result.sources.map(s => s.url), urls);
-  assert.deepEqual(queries.slice(1), ['site:lojasqueiroz.com.br Dispenser', 'site:cocil.com.br Dispenser', 'site:mercadolivre.com.br Dispenser']);
+  assert.deepEqual(queries.slice(1,5), ['site:lojasqueiroz.com.br Dispenser', 'site:cocil.com.br Dispenser', 'site:mercadolivre.com.br Dispenser', 'site:amazon.com.br Dispenser']);
 });

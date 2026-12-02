@@ -130,7 +130,8 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
         const stores=[
           {name:'Lojas Queiroz',key:'queiroz',domain:'lojasqueiroz.com.br',product:u=>/\/p\/?$/.test(u.pathname)},
           {name:'Cocil',key:'cocil',domain:'cocil.com.br',product:u=>u.pathname.split('/').filter(Boolean).length>=2||u.pathname.endsWith('prod.php')},
-          {name:'Mercado Livre',key:'mercadolivre',domain:'mercadolivre.com.br',product:u=>/MLB-?\d+/i.test(u.pathname)}
+          {name:'Mercado Livre',key:'mercadolivre',domain:'mercadolivre.com.br',product:u=>/MLB-?\d+/i.test(u.pathname)},
+          {name:'Amazon Brasil',key:'amazon',domain:'amazon.com.br',product:u=>/\/(?:dp|gp\/product)\/[A-Z0-9]{10}(?:\/|$)/i.test(u.pathname)}
         ];
         const candidates=[];
         for(const store of stores){
@@ -168,6 +169,7 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
       const pages=await Promise.all(webSources.slice(0,Math.max(0,(job.marketSearch?5:3)-browserPages.length)).map(async source=>{
         try {
           const page=structured(await invokeJob({tool:'web_fetch',args:{url:source.url,extractMode:'text',maxChars:12000}}));
+          if(page.browserIssue){storeNotes.push(String(page.browserIssue).slice(0,200));return null;}
           if(page.error||typeof page.text!=='string'||typeof page.title!=='string')return null;
           return {url:source.url,title:page.title.slice(0,300),text:page.text.slice(0,5000),truncated:!!page.truncated||page.text.length>5000,origin:'public'};
         }catch{return null;}

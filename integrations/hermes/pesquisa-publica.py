@@ -72,7 +72,12 @@ def execute(data):
             raise ValueError("URL inválida")
         result = json.loads(asyncio.run(web_extract_tool([url], "markdown", 16000)))
         rows = result.get("results", [])
-        if not rows or rows[0].get("error") or not rows[0].get("content"):
+        amazon = run_path(str(Path(__file__).with_name("amazon_browser.py")))
+        content = (rows[0].get("content") or "") if rows else ""
+        if amazon["needs_browser"](url, content):
+            from tools.browser_use_cli import browser_exec
+            return amazon["read_offer"](url, browser_exec)
+        if not rows or rows[0].get("error") or not content:
             raise RuntimeError("extração indisponível")
         text, marker, _ = rows[0]["content"].partition("\n\n[... middle omitted — see footer ...]")
         return {"title": rows[0].get("title",""), "text": text, "truncated": bool(marker)}
