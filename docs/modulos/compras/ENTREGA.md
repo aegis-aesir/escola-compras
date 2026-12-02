@@ -752,3 +752,6 @@ Branch codex/compras, commit 96070fd. Checkboxes consecutivos por seção. Tipos
 
 ## Referências e anexos em etapas próprias
 Branch codex/compras, commit c369602. Tipos e 18 testes de orçamento aprovados. Sem migração.
+
+## Início da revisão no celular
+Branch codex/compras, commit 77aa95f. Foco no título e rolagem do formulário. Tipos e orçamento validados. Sem migração.
