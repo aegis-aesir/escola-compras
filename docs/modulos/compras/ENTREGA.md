@@ -793,3 +793,5 @@ Dispenser de papel-toalha · codex/compras b6b862b. Busca e evidência rejeitam 
 Identidade e equivalência na pesquisa Hermes · codex/compras d2d2f67. Contexto do produto na busca e comprovação por requisito na análise. CT104 verificado com páginas fictícias de motor 110/220 V e mouse de marca equivalente. Nove testes da ponte e fluxo aprovados. Sem migrações.
 
 Pesquisa Google no navegador do Hermes · codex/compras b073e55. Consultas e seleção de links pelo modelo. Testes da ponte 11/11 e fluxo local passaram. Homologação no CT104: Chromium iniciou após instalar libnspr4, libnss3 e libasound2t64; Google exigiu verificação de tráfego. Rota mantida em homologação; serviço de produção não trocado. Sem migração.
+
+Amazon Brasil nas estimativas de dispensers · codex/compras ff5c2c5. Consulta separada ao domínio amazon.com.br, com seleção de página de produto e conferência de evidência. Dez testes da ponte e fluxo passaram. No piloto TinyFish no CT104 houve um anúncio selecionado sem preço ou especificação verificáveis. Sem migração.
