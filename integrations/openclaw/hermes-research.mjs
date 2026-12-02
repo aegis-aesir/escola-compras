@@ -32,7 +32,7 @@ export function callHermesResearch({ host }, request) {
   ];
   return new Promise((resolve, reject) => {
     const child = execFile('/usr/bin/ssh', args, {
-      timeout: request.op === 'analyze' ? 160000 : 45000,
+      timeout: request.op === 'search' ? 45000 : 160000,
       maxBuffer: 256 * 1024,
       env: { PATH: '/usr/bin:/bin', HOME: '/home/agente' },
     }, (error, stdout) => {

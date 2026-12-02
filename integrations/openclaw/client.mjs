@@ -179,6 +179,7 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
       const readPage=async source=>{
         try {
           const page=structured(await invokeJob({tool:'web_fetch',args:{url:source.url,extractMode:'text',maxChars:12000}}));
+          if(page.browserIssue){storeNotes.push(String(page.browserIssue).slice(0,200));return null;}
           if(page.error||typeof page.text!=='string'||typeof page.title!=='string')return null;
           return {url:source.url,title:page.title.slice(0,300),text:page.text.slice(0,5000),truncated:!!page.truncated||page.text.length>5000,origin:'public'};
         }catch{return null;}
@@ -228,7 +229,7 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
         const summary=offers.length?'Pesquisa de preços por oferta concluída.':'Sem preço compatível nas fontes consultadas. '+(reasons.slice(0,2).join(' ')||'Nenhuma página com conteúdo disponível para análise.');
         return {...result,outcome:'success',sources:selected,browserResearch,offers:offers.filter(o=>selected.some(s=>s.url===o.url)).slice(0,5),candidates:candidates.filter(o=>selected.some(s=>s.url===o.url)).slice(0,5),analysisReason:[summary,...storeNotes].join(' ').slice(0,800)};
       }
-      if(!available.length)return {...result,outcome:'success',sources,browserResearch,analysisReason:browserResearch?.detail||'Não foi possível ler as páginas dos produtos.'};
+      if(!available.length)return {...result,outcome:'success',sources,browserResearch,analysisReason:storeNotes.join(' ').slice(0,800)||browserResearch?.detail||'Não foi possível ler as páginas dos produtos.'};
       const analysis=await analyzeJob(job,available);
       const selected=available.find(p=>p.url===analysis.sourceUrl);
       const evidence=selected?{...selected,analysis}:undefined;
