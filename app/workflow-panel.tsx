@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import {Calculator, FileSearch} from 'lucide-react';
 import { money, type Purchase, type Snapshot } from './model';
 import {EstimateMarketRange} from './estimate-market-range';
@@ -9,8 +9,8 @@ import {estimateProgress} from './estimate-progress';
 import {readEstimate,estimateFreight,estimateComposition,estimatePendingItems,estimateToCheckItems,estimateSendBlockMessage,estimateFreightIssues,estimateIcmsIssues} from './estimate-lines';
 import {currentIcmsTable} from './estimate-icms';
 import {EstimateItemFill,EstimateSources,EstimateComposition} from './estimate-review';
-type Props={focusEstimate?:boolean;initiallyCollapsed?:boolean;request:Purchase;data:Snapshot;busy:boolean;onSave:(value:unknown)=>Promise<boolean>;onDecision:(value:{action:string;quoteId?:string})=>void};
-export default function WorkflowPanel({request:r,data,busy,onSave,onDecision,initiallyCollapsed=false,focusEstimate=false}:Props){
+type Props={actions?:ReactNode;focusEstimate?:boolean;initiallyCollapsed?:boolean;request:Purchase;data:Snapshot;busy:boolean;onSave:(value:unknown)=>Promise<boolean>;onDecision:(value:{action:string;quoteId?:string})=>void};
+export default function WorkflowPanel({actions,request:r,data,busy,onSave,onDecision,initiallyCollapsed=false,focusEstimate=false}:Props){
  const [showEstimate,setShowEstimate]=useState(false),[showContact,setShowContact]=useState(false);
  const focusSection=useCallback((element:HTMLDetailsElement|null)=>{if(element&&focusEstimate)requestAnimationFrame(()=>element.scrollIntoView({block:'start'}))},[focusEstimate]);
  const progress=estimateProgress(r,data.integrations?.jobs),estimate=readEstimate(r),pendingItems=estimatePendingItems(r),toCheckItems=estimateToCheckItems(r),icmsEnabled=data.settings?.icmsEnabled===true,pendingMessage=estimateSendBlockMessage(r,icmsEnabled),freightIssues=estimateFreightIssues(r),icmsIssues=estimateIcmsIssues(r,icmsEnabled),composition=estimateComposition(r);
@@ -35,5 +35,6 @@ export default function WorkflowPanel({request:r,data,busy,onSave,onDecision,ini
  {r.status==='national'&&<div className="note"><b>Pesquisa nacional liberada.</b> {r.nationalReason}<br/>A pesquisa é processada pela ponte OpenClaw e exige conferência das fontes. Registre apenas propostas reais com entrega para Manaus, incluindo frete e prazo.</div>}
  {['execution','ordered'].includes(r.status)&&admin&&<div className="actions"><button className="button secondary" onClick={()=>onDecision({action:'execution_note'})}>Registrar acompanhamento da execução</button></div>}
  {r.executionNotes?.map((n,i)=><div className="source-row" key={i}><strong>{n.note}</strong><small>{n.actor} · {date(n.at)}</small></div>)}
+ {actions}
  </section></details>;
 }
