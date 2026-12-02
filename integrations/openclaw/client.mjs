@@ -138,7 +138,8 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
         const stores=[
           {name:'Lojas Queiroz',key:'queiroz',domain:'lojasqueiroz.com.br',product:u=>/\/p\/?$/.test(u.pathname)},
           {name:'Cocil',key:'cocil',domain:'cocil.com.br',product:u=>u.pathname.split('/').filter(Boolean).length>=2||u.pathname.endsWith('prod.php')},
-          {name:'Mercado Livre',key:'mercadolivre',domain:'mercadolivre.com.br',product:u=>/MLBU?-?\d+/i.test(u.pathname)}
+          {name:'Mercado Livre',key:'mercadolivre',domain:'mercadolivre.com.br',product:u=>/MLBU?-?\d+/i.test(u.pathname)},
+          {name:'Amazon Brasil',key:'amazon',domain:'amazon.com.br',product:u=>/\/(?:dp|gp\/product)\/[A-Z0-9]{10}(?:\/|$)/i.test(u.pathname)}
         ];
         const candidates=[];
         for(const store of stores){
