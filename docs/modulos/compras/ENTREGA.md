@@ -749,3 +749,6 @@ Branch codex/compras, commit 933da49. Rótulos no assistente e na revisão dos t
 
 ## Verificações agrupadas
 Branch codex/compras, commit 96070fd. Checkboxes consecutivos por seção. Tipos, orçamento e workflow validados. Sem migração.
+
+## Referências e anexos em etapas próprias
+Branch codex/compras, commit c369602. Tipos e 18 testes de orçamento aprovados. Sem migração.
