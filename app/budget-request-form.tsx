@@ -58,7 +58,6 @@ export default function BudgetRequestForm({data,busy,error,onSave,request,draft,
  const [references,setReferences]=useState<PreliminaryReference[]>(draft?.references??original?.references.map(r=>({...r}))??[]);
  const [accepted,setAccepted]=useState(false),[localError,setLocalError]=useState('');
  const [basic,setBasic]=useState({title:draft?.title??request?.title??'',department:draft?.department??request?.department??data.me.department,neededBy:draft?.neededBy??request?.neededBy??'',reason:draft?.reason??request?.reason??''});
- useEffect(()=>{onDraftChange?.({...basic,kind,fields,items,references,subscriptionPrices})},[basic,kind,fields,items,references,subscriptionPrices,onDraftChange]);
  const setField=(key:string,value:string|number|boolean)=>setFields(v=>({...v,[key]:value}));
  const editItem=(index:number,patch:Partial<Item>)=>setItems(current=>current.map((item,i)=>i===index?{...item,...patch}:item));
  const editSubscription=(index:number,patch:Partial<Subscription>)=>editItem(index,{subscription:{...blankSubscription(),...items[index].subscription,...patch}});
@@ -70,7 +69,7 @@ export default function BudgetRequestForm({data,busy,error,onSave,request,draft,
  const complete=kind==='digital'?totals.every(t=>t.complete):items.every(i=>i.estimatedUnitPrice!==undefined);
  const total=kind==='digital'?totals.reduce((sum,t)=>sum+Math.round((t.total??0)*100),0)/100:totalCents/100;
  const guided=data.me.role==='solicitante'&&guideSector&&!request&&!resubmission;
- const [step,setStep]=useState(0);
+ const [step,setStep]=useState<number>(()=>draft?.guideStep==='review'?Infinity:draft?.guideStep??0);
  const followUps:Record<string,boolean>={
   requestTypeOther:fields.requestType==='Outro',supplierReason:!!fields.indicatedSupplier,
   planningFailureReason:fields.planningFailure==='Sim',integrationDetails:fields.integrations==='Sim',
@@ -116,6 +115,10 @@ export default function BudgetRequestForm({data,busy,error,onSave,request,draft,
  const steps=[...initialQuestions,...itemQuestions.map(()=>undefined),undefined,...questionsFor(sectorChecks)];
  const itemStep=initialQuestions.length+prompts.length, referenceStep=steps.length+prompts.length, attachmentStep=referenceStep+1, reviewStep=attachmentStep+1;
  const reviewing=!guided||step===Infinity||step>=reviewStep;
+ const guideStep=guided?(reviewing?'review':step):draft?.guideStep;
+ useEffect(()=>{
+  onDraftChange?.({...basic,kind,fields,items,references,subscriptionPrices,guideStep});
+ },[basic,kind,fields,items,references,subscriptionPrices,guideStep,onDraftChange]);
  const reviewHeading=useRef<HTMLHeadingElement>(null);
  useLayoutEffect(()=>{
   if(!guided||!reviewing)return;
