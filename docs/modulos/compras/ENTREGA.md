@@ -773,3 +773,6 @@ Branch codex/compras, commit c9fb065. Pesquisa e validação distinguem modelo b
 
 ## Custo-benefício na estimativa
 Branch codex/compras, commit 085c688. Seleciona a oferta válida de menor custo, considerando frete quando comparável. Tipos e testes de estimativa aprovados. Sem migração.
+
+## Encaminhamento pela estimativa
+Branch codex/compras, commit 91da0f9. Botão associado ao formulário da conferência; validações e permissões existentes. Tipos, workflow e orçamento aprovados. Sem migração.
