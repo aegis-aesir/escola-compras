@@ -797,3 +797,5 @@ Pesquisa Google no navegador do Hermes · codex/compras b073e55. Consultas e sel
 Amazon Brasil nas estimativas de dispensers · codex/compras ff5c2c5. Consulta separada ao domínio amazon.com.br, com seleção de página de produto e conferência de evidência. Dez testes da ponte e fluxo passaram. No piloto TinyFish no CT104 houve um anúncio selecionado sem preço ou especificação verificáveis. Sem migração.
 
 Preços inteiros exibidos nos anúncios · codex/compras 5c0bc6d. Leitura de R$ 336 e regressão para centavos truncados. Quatorze testes de evidência, frete e Hermes passaram. Sem migração.
+
+Ofertas a conferir · codex/compras f04e9bf. Hermes separa requisito não comprovado de produto incompatível. A ponte e o Site conferem trecho e preço e mostram o motivo e a condição da oferta fora da faixa. 29 testes da ponte, integração com D1 local, fluxo e TypeScript passaram. CT104: Hermes analisou texto de teste com preço no Pix e capacidade ausente. Sem migração; pendentes teste com anúncios ao vivo e ativação.
