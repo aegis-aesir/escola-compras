@@ -799,3 +799,5 @@ Amazon Brasil nas estimativas de dispensers · codex/compras ff5c2c5. Consulta s
 Preços inteiros exibidos nos anúncios · codex/compras 5c0bc6d. Leitura de R$ 336 e regressão para centavos truncados. Quatorze testes de evidência, frete e Hermes passaram. Sem migração.
 
 Ofertas a conferir · codex/compras f04e9bf. Hermes separa requisito não comprovado de produto incompatível. A ponte e o Site conferem trecho e preço e mostram o motivo e a condição da oferta fora da faixa. 29 testes da ponte, integração com D1 local, fluxo e TypeScript passaram. CT104: Hermes analisou texto de teste com preço no Pix e capacidade ausente. Sem migração; pendentes teste com anúncios ao vivo e ativação.
+
+Validação ao vivo de dispensers no CT104 · codex/compras 2b1c148. TinyFish leu o cartão Optipaper de 300 m por R$ 336,99 na vitrine, mas a página individual bloqueou o Fetch. Correção para centavos separados. Anúncio Amazon do print pediu interação; outra variante Amazon e a Queiroz passaram pelo Hermes e D1 local como ofertas a conferir, fora da faixa. 30 testes da ponte, fluxo e tipos passaram. Sem implantação ou migração.
