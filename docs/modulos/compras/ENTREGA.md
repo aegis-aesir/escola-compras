@@ -795,3 +795,5 @@ Identidade e equivalência na pesquisa Hermes · codex/compras d2d2f67. Contexto
 Pesquisa Google no navegador do Hermes · codex/compras b073e55. Consultas e seleção de links pelo modelo. Testes da ponte 11/11 e fluxo local passaram. Homologação no CT104: Chromium iniciou após instalar libnspr4, libnss3 e libasound2t64; Google exigiu verificação de tráfego. Rota mantida em homologação; serviço de produção não trocado. Sem migração.
 
 Amazon Brasil nas estimativas de dispensers · codex/compras ff5c2c5. Consulta separada ao domínio amazon.com.br, com seleção de página de produto e conferência de evidência. Dez testes da ponte e fluxo passaram. No piloto TinyFish no CT104 houve um anúncio selecionado sem preço ou especificação verificáveis. Sem migração.
+
+Preços inteiros exibidos nos anúncios · codex/compras 5c0bc6d. Leitura de R$ 336 e regressão para centavos truncados. Quatorze testes de evidência, frete e Hermes passaram. Sem migração.
