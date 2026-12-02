@@ -785,3 +785,5 @@ Branch codex/compras, commit 3b47550. Total da estimativa no topo do detalhe. Ti
 
 ## Busca individual na Queiroz
 Branch codex/compras, commit ee311e5. Consulta ao domínio oficial e leitura da página Benefit para papel-toalha em rolo. Preço validado em cada pesquisa. Testes Hermes e lojas aprovados. Sem migração ou mudança do Site.
+
+Pesquisa de estimativa de dispensers · codex/compras 24820fc. Consultas individuais a Queiroz, Cocil e Mercado Livre. Oito testes passaram. Sem migração. Arquivos: integrations/openclaw/client.mjs e known-stores.test.mjs.
