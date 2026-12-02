@@ -791,3 +791,5 @@ Pesquisa de estimativa de dispensers · codex/compras 24820fc. Consultas individ
 Dispenser de papel-toalha · codex/compras b6b862b. Busca e evidência rejeitam papel higiênico e exigem identificação do dispenser. Testes de regressão e fluxo local. Sem migração.
 
 Identidade e equivalência na pesquisa Hermes · codex/compras d2d2f67. Contexto do produto na busca e comprovação por requisito na análise. CT104 verificado com páginas fictícias de motor 110/220 V e mouse de marca equivalente. Nove testes da ponte e fluxo aprovados. Sem migrações.
+
+Pesquisa Google no navegador do Hermes · codex/compras b073e55. Consultas e seleção de links pelo modelo. Testes da ponte 11/11 e fluxo local passaram. Homologação no CT104: Chromium iniciou após instalar libnspr4, libnss3 e libasound2t64; Google exigiu verificação de tráfego. Rota mantida em homologação; serviço de produção não trocado. Sem migração.
