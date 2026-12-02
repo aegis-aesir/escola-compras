@@ -63,6 +63,13 @@ export function searchSources(result) {
   }
   return sources;
 }
+function relevance(itemName,source){
+  const normalize=text=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const terms=normalize(itemName).match(/[a-z0-9]{3,}/g)||[];
+  const title=normalize(source.title+' '+new URL(source.url).pathname);
+  return terms.filter(term=>title.includes(term)).length;
+}
+
 export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=callHermesResearch) {
   const result={jobId:job.id,leaseToken:job.leaseToken};
   const hermes=config.hermesResearch;
@@ -119,6 +126,7 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
     const hygieneSearch=job.type==='estimate_search'&&job.marketSearch?.includes('Lojas Queiroz');
     try {
       const response=await invokeJob({tool:'web_search',args:{query:queryFor(job.query),count:5},idempotencyKey:job.id});
+      if(hermes&&response.browserIssue)return {...result,outcome:'success',sources:[],analysisReason:String(response.browserIssue).slice(0,800)};
       webSources=searchSources(response).filter(source=>!wrongPaperSource(job.item,source));
     }catch{if(!browserResearch&&!hygieneSearch)throw new Error('Pesquisa indisponível.');}
     // Mercado Livre must use its authenticated browser when this mode is enabled.
@@ -130,7 +138,7 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
         const stores=[
           {name:'Lojas Queiroz',key:'queiroz',domain:'lojasqueiroz.com.br',product:u=>/\/p\/?$/.test(u.pathname)},
           {name:'Cocil',key:'cocil',domain:'cocil.com.br',product:u=>u.pathname.split('/').filter(Boolean).length>=2||u.pathname.endsWith('prod.php')},
-          {name:'Mercado Livre',key:'mercadolivre',domain:'mercadolivre.com.br',product:u=>/MLB-?\d+/i.test(u.pathname)}
+          {name:'Mercado Livre',key:'mercadolivre',domain:'mercadolivre.com.br',product:u=>/MLBU?-?\d+/i.test(u.pathname)}
         ];
         const candidates=[];
         for(const store of stores){
@@ -141,12 +149,14 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
           let candidate,failed=false;
           try{
             const found=await invokeJob({tool:'web_search',args:{query:queryFor('site:'+store.domain+' '+itemName),count:5},idempotencyKey:job.id+':'+store.key});
-            candidate=searchSources(found).find(source=>{
+            if(found.browserIssue){storeNotes.push(found.browserIssue);break}
+            candidate=searchSources(found).sort((a,b)=>relevance(itemName,b)-relevance(itemName,a)).find(source=>{
               if(wrongPaperSource(job.item,source))return false;
               const url=new URL(source.url);
               return (url.hostname===store.domain||url.hostname.endsWith('.'+store.domain))&&store.product(url);
             });
           }catch{failed=true}
+          if(store.key==='queiroz'&&towelRequest&&candidate&&!/dispenser|dispensador|toalheiro|papeleira/i.test(candidate.title+' '+candidate.url))candidate=undefined;
           if(!candidate&&store.key==='queiroz'&&/papel.*toalha/i.test(itemName)&&/rolo|bobina/i.test(itemName)){
             candidate={title:'Lojas Queiroz · Dispenser Benefit para papel-toalha em rolo',url:'https://www.lojasqueiroz.com.br/dispenser-para-papel-toalha-em-rolo-com-alavanca-lateral-branco--benefit-004091/p',description:'Conferir preço e requisitos na página.'};
           }
@@ -165,25 +175,54 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
     }
     const sources=[...browserSources,...webSources].slice(0,5);
     if(job.type==='estimate_search'&&job.item) {
-      const pages=await Promise.all(webSources.slice(0,Math.max(0,(job.marketSearch?5:3)-browserPages.length)).map(async source=>{
+      const readPage=async source=>{
         try {
           const page=structured(await invokeJob({tool:'web_fetch',args:{url:source.url,extractMode:'text',maxChars:12000}}));
           if(page.error||typeof page.text!=='string'||typeof page.title!=='string')return null;
           return {url:source.url,title:page.title.slice(0,300),text:page.text.slice(0,5000),truncated:!!page.truncated||page.text.length>5000,origin:'public'};
         }catch{return null;}
-      }));
+      };
+      const pages=await Promise.all(webSources.slice(0,Math.max(0,(job.marketSearch?5:3)-browserPages.length)).map(readPage));
       const available=[...browserPages,...pages.filter(Boolean)];
-      if(!available.length)return {...result,outcome:'success',sources,browserResearch,analysisReason:[...storeNotes,browserResearch?.detail||'Não foi possível ler as páginas dos produtos.'].filter(Boolean).join(' ')};
       if(job.marketSearch){
-        const results=await Promise.allSettled(available.map(async(page,index)=>{
-          const analysis=await analyzeJob({...job,id:job.id+':offer:'+index},[page]);
-          const evidence={...page,analysis};
-          return classifyEvidence(job.item,evidence).outcome==='pending'?null:evidence;
-        }));
-        const offers=results.flatMap(r=>r.status==='fulfilled'&&r.value?[r.value]:[]);
-        if(!offers.length&&results.every(r=>r.status==='rejected'))throw new Error('Análise indisponível');
-        return {...result,outcome:'success',sources,browserResearch,offers,analysisReason:['Pesquisa de preços por oferta concluída.',...storeNotes].filter(Boolean).join(' ')};
+        const offers=[],reasons=[];
+        let analyzed=0,errors=0;
+        const analyzeBatch=async(batch,prefix)=>{
+          const results=await Promise.allSettled(batch.map(async(page,index)=>{
+            const analysis=await analyzeJob({...job,id:job.id+prefix+index},[page]);
+            const evidence={...page,analysis};
+            return {evidence,checked:classifyEvidence(job.item,evidence)};
+          }));
+          for(const result of results){
+            if(result.status==='rejected'){errors++;continue}
+            analyzed++;
+            const {evidence,checked}=result.value;
+            if(checked.outcome==='pending')reasons.push(new URL(evidence.url).hostname+': '+checked.reason);
+            else offers.push(evidence);
+          }
+        };
+        await analyzeBatch(available,':offer:');
+        let retrySources=[];
+        if(!offers.length){
+          const name=job.researchCriteria?.searchName||job.item.name;
+          const query=name+' '+(job.researchCriteria?.minimumRequirements||job.item.spec||'')+' comprar preço fabricante distribuidor. Busca alternativa. '+reasons.slice(0,2).join(' ').slice(0,450);
+          const seen=new Set(sources.map(source=>source.url));
+          try{
+            const response=await invokeJob({tool:'web_search',args:{query,count:5},idempotencyKey:job.id+':alternativas'});
+            if(response.browserIssue)reasons.unshift(response.browserIssue);
+            retrySources=searchSources(response).filter(source=>!seen.has(source.url)&&seen.add(source.url)&&!wrongPaperSource(job.item,source)&&
+              !(config.browserResearch&&/(^|\.)mercadolivre\.com(?:\.br)?$/.test(new URL(source.url).hostname))&&
+              !(hygieneSearch&&/casa[\s+_-]*(?:das[\s+_-]*)?correias/i.test(source.title+' '+source.url)));
+          }catch{/* Mantém os motivos da primeira rodada. */}
+          await analyzeBatch((await Promise.all(retrySources.map(readPage))).filter(Boolean),':alternativa:');
+        }
+        if(!analyzed&&errors)throw new Error('Análise indisponível');
+        const used=new Set(offers.map(o=>o.url));
+        const selected=[...sources,...retrySources].sort((a,b)=>Number(used.has(b.url))-Number(used.has(a.url))).slice(0,5);
+        const summary=offers.length?'Pesquisa de preços por oferta concluída.':'Sem preço compatível nas fontes consultadas. '+(reasons.slice(0,2).join(' ')||'Nenhuma página com conteúdo disponível para análise.');
+        return {...result,outcome:'success',sources:selected,browserResearch,offers,analysisReason:[summary,...storeNotes].join(' ').slice(0,800)};
       }
+      if(!available.length)return {...result,outcome:'success',sources,browserResearch,analysisReason:browserResearch?.detail||'Não foi possível ler as páginas dos produtos.'};
       const analysis=await analyzeJob(job,available);
       const selected=available.find(p=>p.url===analysis.sourceUrl);
       const evidence=selected?{...selected,analysis}:undefined;

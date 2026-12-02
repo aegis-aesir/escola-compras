@@ -53,6 +53,8 @@ test('dispenser consulta três lojas separadamente mesmo se a pesquisa geral fal
     throw new Error('Sem preço disponível');
   };
   const result = await executeJob(bridgeConfig(baseEnv), { ...job, item: { ...item, name: 'Dispenser' }, marketSearch: 'Casa das Correias OR Lojas Queiroz OR Cocil' }, undefined, undefined, run);
+  assert.equal(queries.length,5);
+  assert.match(result.analysisReason,/Sem preço compatível/);
   assert.deepEqual(result.sources.map(s => s.url), urls);
-  assert.deepEqual(queries.slice(1), ['site:lojasqueiroz.com.br Dispenser', 'site:cocil.com.br Dispenser', 'site:mercadolivre.com.br Dispenser']);
+  assert.deepEqual(queries.slice(1,4), ['site:lojasqueiroz.com.br Dispenser', 'site:cocil.com.br Dispenser', 'site:mercadolivre.com.br Dispenser']);
 });

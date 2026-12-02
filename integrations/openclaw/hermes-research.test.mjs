@@ -45,3 +45,28 @@ test('combinação incompatível e host não privado são recusados; envio segue
   assert.throws(() => bridgeConfig({ ...baseEnv, ...on, ESTRELAS_HERMES_SSH_HOST: '8.8.8.8' }), /privado/);
   await assert.rejects(executeJob(bridgeConfig({ ...baseEnv, ...on }), { ...job, type: 'whatsapp_quote' }, () => assert.fail(), undefined, () => assert.fail()), /bloqueado/);
 });
+
+test('busca alternativa conserva o preço e a fonte compatível após rejeitar a primeira rodada', async () => {
+  const badUrl='https://outra.test/papel';
+  const run=async (_transport,body)=>{
+    if(body.op==='search'){
+      const alternative=body.query.includes('fabricante distribuidor');
+      return {results:[{url:alternative?url:badUrl,title:'Papel'}]};
+    }
+    if(body.op==='extract')return {title:'Papel',text};
+    return body.pages[0].url===url?analysis:{status:'needs_review',reason:'O anúncio corresponde a outro formato de papel.'};
+  };
+  const answer=await executeJob(bridgeConfig({...baseEnv,...on}),{...job,marketSearch:'papel Manaus'},undefined,undefined,run);
+  assert.deepEqual(answer.offers.map(o=>o.analysis.priceAmount),[29.9]);
+  assert.equal(answer.sources[0].url,url);
+});
+
+test('verificação do Google vira pendência com motivo e encerra as buscas', async () => {
+  const reason='O Google solicitou verificação de tráfego no navegador do Hermes.';
+  let calls=0;
+  const run=async()=>{calls++;return {results:[],browserIssue:reason}};
+  const result=await executeJob(bridgeConfig({...baseEnv,...on}),{...job,marketSearch:'Lojas Queiroz'},undefined,undefined,run);
+  assert.equal(calls,1);
+  assert.equal(result.analysisReason,reason);
+  assert.deepEqual(result.sources,[]);
+});

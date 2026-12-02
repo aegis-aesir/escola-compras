@@ -16,9 +16,26 @@ from runpy import run_path
 match = run_path(str(Path(__file__).with_name("product_match.py")))
 
 
+def decide(prompt, payload):
+    from providers import get_provider_profile
+    content = json.dumps(payload, ensure_ascii=False)
+    provider = get_provider_profile("claude-subscription-directsdk-experimental")
+    if provider is None:
+        raise RuntimeError("provedor institucional indisponível")
+    client = provider.create_client(command="/home/agente/.local/bin/claude",timeout=120)
+    try:
+        completion = client.chat.completions.create(model="claude-sonnet-5-5",tools=[],messages=[
+            {"role":"system","content":prompt},{"role":"user","content":content}])
+        message = completion.choices[0].message
+        if getattr(message,"tool_calls",None):
+            raise RuntimeError("chamada de ferramenta recusada")
+        return json.loads(message.content.strip().removeprefix("```json").removesuffix("```").strip())
+    finally:
+        client.close()
+
+
 def execute(data):
     if data.get("op") == "analyze":
-        from providers import get_provider_profile
         required = ("item","pages")
         optional = ("researchCriteria","researchItem","freightSimulation")
         if set(data) - {"op",*required,*optional} or not isinstance(data.get("item"),dict):
@@ -38,29 +55,21 @@ def execute(data):
         content = json.dumps(payload,ensure_ascii=False)
         if len(content)+2*len(prompt)>27000:
             return {"status":"needs_review","reason":"Texto excede o limite de análise desta execução."}
-        provider = get_provider_profile("claude-subscription-directsdk-experimental")
-        if provider is None:
-            raise RuntimeError("provedor institucional indisponível")
-        client = provider.create_client(command="/home/agente/.local/bin/claude",timeout=120)
-        try:
-            completion = client.chat.completions.create(model="claude-sonnet-5-5",tools=[],messages=[
-                {"role":"system","content":prompt},{"role":"user","content":content}])
-            message = completion.choices[0].message
-            if getattr(message,"tool_calls",None):
-                raise RuntimeError("chamada de ferramenta recusada")
-            answer = json.loads(message.content.strip().removeprefix("```json").removesuffix("```").strip())
-            if not isinstance(answer,dict) or answer.get("status") not in ("verified","to_check","needs_review"):
-                raise ValueError("resposta de análise inválida")
-            if answer["status"]!="needs_review" and answer.get("sourceUrl") not in {p["url"] for p in pages}:
-                raise ValueError("fonte ausente das páginas")
-            return match["validate_match"](data, answer)
-        finally:
-            client.close()
+        answer = decide(prompt, payload)
+        if not isinstance(answer,dict) or answer.get("status") not in ("verified","to_check","needs_review"):
+            raise ValueError("resposta de análise inválida")
+        if answer["status"]!="needs_review" and answer.get("sourceUrl") not in {p["url"] for p in pages}:
+            raise ValueError("fonte ausente das páginas")
+        return match["validate_match"](data, answer)
     if data.get("op") == "search":
         query = match["search_query"](data)
         count = data.get("count", 5)
         if not isinstance(query, str) or not 0 < len(query.strip()) <= 500 or type(count) is not int or not 1 <= count <= 10:
             raise ValueError("consulta ou quantidade inválida")
+        if data.get("item"):
+            from tools.browser_use_cli import browser_exec
+            google = run_path(str(Path(__file__).with_name("google_browser.py")))
+            return google["google_search"](data, count, decide, browser_exec)
         result = json.loads(web_search_tool(query, count))
         if not result.get("success"):
             raise RuntimeError("busca indisponível")
