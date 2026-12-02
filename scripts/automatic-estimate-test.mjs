@@ -43,6 +43,16 @@ try {
  assert.equal(product.value,84.26);
  assert.equal(market.total,421.30);
  assert.deepEqual(product.marketOffers.filter(o=>!o.excluded).map(o=>o.price),[71.98,96.54]);
+ const dispenser={...request,id:'basic-dispenser',items:[{...item,name:'Dispenser de álcool em gel',spec:'',quantity:2}]};
+ await db.prepare('INSERT INTO records VALUES (?,?,?,1)').bind(dispenser.id,'request',JSON.stringify(dispenser)).run();
+ await api.enqueueSearch(db,dispenser,'test',now);
+ const dispenserJob=await api.claimJob(db,{},now,false);
+ assert.match(dispenserJob.query,/manual/);
+ const automatic={...offers[0],title:'Dispenser automático de álcool em gel'};
+ await api.completeJob(db,{jobId:dispenserJob.id,leaseToken:dispenserJob.leaseToken,outcome:'success',offers:[automatic],sources:[{url:automatic.url,title:automatic.title,description:''}],analysisReason:'Pesquisa concluída'},now);
+ const rejected=(await api.rows(db,'request')).find(r=>r.id===dispenser.id).estimate.lines.find(l=>l.kind==='product');
+ assert.equal(rejected.value,null);
+ assert.match(rejected.marketOffers[0].excluded,/sensor/);
  const late={...request,id:'late',items:[{...item,name:'Assento sanitário Modelo Beta'}]};
  await db.prepare('INSERT INTO records VALUES (?,?,?,1)').bind(late.id,'request',JSON.stringify(late)).run();
  await api.tick(db,{},now);const lateJob=await api.claimJob(db,{},now,false);

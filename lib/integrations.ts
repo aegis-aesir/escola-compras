@@ -1,4 +1,4 @@
-import {summarizeMarket,type MarketOffer} from '../app/estimate-market';
+import {basicDispenser,incompatibleDispenser,summarizeMarket,type MarketOffer} from '../app/estimate-market';
 import {classifyEvidence,classifyFreight} from '../integrations/openclaw/price-evidence.mjs';
 import {schoolFreightDestination} from '../app/school-destination';
 import { z } from 'zod';
@@ -320,7 +320,7 @@ function searchOutcomeLine(item:Item,itemIndex:number,j:IntegrationJob,now:strin
     const origin=researchOriginState(j.priceEvidence!);
     return {kind:'product',itemIndex,marketOffers:j.market?.offers,value:evidence.unitPrice,origin:evidence.outcome==='verified'?'automatic':'to_check',...(evidence.outcome==='to_check'?{reason:evidence.reason}:{}),sourceUrl:j.priceEvidence!.url,sourceName:j.priceEvidence!.title.slice(0,150),researchedOn:day,...(origin?{originState:origin.uf,originStateVerified:origin.verified}:{}),author:'Sistema',at:now};
   }
-  return {kind:'product',itemIndex,value:null,origin:'pending',reason:(j.state==='failed'?j.error:j.analysisReason)||'Preço não comprovado pelas páginas pesquisadas.',author:'Sistema',at:now};
+  return {kind:'product',itemIndex,marketOffers:j.market?.offers,value:null,origin:'pending',reason:(j.state==='failed'?j.error:j.analysisReason)||'Preço não comprovado pelas páginas pesquisadas.',author:'Sistema',at:now};
 }
 // Ticket 07 (E1): frete da loja onde o preço foi encontrado, simulado até o CEP comercial
 // da escola com a quantidade pedida, pela regra compartilhada com a ponte. Só existe com
@@ -451,7 +451,7 @@ export async function claimJob(db:D1Database,env:IntegrationEnv,now:string,canSe
     // Ticket 07: a pesquisa de estimativa leva o CEP comercial da escola e a quantidade pedida
     // para a simulação do frete. Não é gravado na tarefa; ponte antiga ignora o campo.
     const freightSimulation=j.type==='estimate_search'&&j.item&&!j.item.subscription&&r.form?.kind!=='digital'?{...schoolFreightDestination,quantity:j.item.quantity}:undefined;
-    if(await update(db,j,next,j.requestId,'Ponte OpenClaw',test?'Teste único autorizado por tarefa, versão, destino e prazo; modelo revisado com histórico':'Processamento da integração iniciado',now,guards,j.manualSelection||test?r.id:j.id)){trace('claimed');return {...next,version:j.version+1,...(freightSimulation&&j.item?{marketSearch:[j.researchCriteria?.searchName||j.item.name,'preço loja Manaus',...(isHygieneDispenser(j.item.name)?['('+hygieneStores.map(name=>'"'+name+'"').join(' OR ')+')']:[])].join(' ')}:{}),...(freightSimulation?{freightSimulation}:{})};}
+    if(await update(db,j,next,j.requestId,'Ponte OpenClaw',test?'Teste único autorizado por tarefa, versão, destino e prazo; modelo revisado com histórico':'Processamento da integração iniciado',now,guards,j.manualSelection||test?r.id:j.id)){trace('claimed');return {...next,...(j.type==='estimate_search'&&j.item&&basicDispenser(j.item,j.researchCriteria)?{query:j.query+' acionamento manual -automático -automatica -sensor'}:{}),version:j.version+1,...(freightSimulation&&j.item?{marketSearch:[j.researchCriteria?.searchName||j.item.name,basicDispenser(j.item,j.researchCriteria)?'manual -sensor':'','preço loja Manaus',...(isHygieneDispenser(j.item.name)?['('+hygieneStores.map(name=>'"'+name+'"').join(' OR ')+')']:[])].join(' ')}:{}),...(freightSimulation?{freightSimulation}:{})};}
     trace('cas_not_matched');
   }
   return null;
@@ -474,18 +474,21 @@ export async function completeJob(db:D1Database,input:unknown,now:string) {
   } else if(b.outcome==='success'&&b.sources) {
     next={...next,state:'review',sources:b.sources,researchedAt:now,error:undefined,priceEvidence:undefined,analysisReason:b.analysisReason,browserResearch:b.browserResearch};
     next.market=undefined;
+    const basic=!!j.item&&basicDispenser(j.item,j.researchCriteria);
+    const excluded='Dispenser automático ou com sensor sem solicitação desse recurso.';
     if(j.type==='estimate_search'&&j.item&&b.offers){
       const valid=b.offers.filter(e=>b.sources!.some(s=>s.url===e.url));
       const offers:MarketOffer[]=[];
       for(const e of valid){
         const checked=classifyEvidence(j.item,e);
-        if(checked.outcome==='verified')offers.push({url:e.url,title:e.title,price:checked.unitPrice,local:/(?:loja|retirada|endereço) (?:física )?(?:em |na loja de )?Manaus\b/i.test(e.text)});
+        if(checked.outcome==='verified')offers.push({url:e.url,title:e.title,price:checked.unitPrice,...(incompatibleDispenser(basic,e)?{excluded}:{}),local:/(?:loja|retirada|endereço) (?:física )?(?:em |na loja de )?Manaus\b/i.test(e.text)});
       }
       next.market=summarizeMarket(offers);
       const representative=next.market?.offers.find(o=>!o.excluded);
-      next.priceEvidence=representative?valid.find(e=>e.url===representative.url):valid.find(e=>classifyEvidence(j.item!,e).outcome==='to_check');
+      next.priceEvidence=representative?valid.find(e=>e.url===representative.url):valid.find(e=>!incompatibleDispenser(basic,e)&&classifyEvidence(j.item!,e).outcome==='to_check');
+      if(!next.priceEvidence&&valid.some(e=>incompatibleDispenser(basic,e)))next.analysisReason=excluded+' Nenhum preço comparável comprovado.';
     }
-    if(j.type==='estimate_search'&&j.item&&b.priceEvidence&&b.sources.some(s=>s.url===b.priceEvidence!.url)&&classifyEvidence(j.item,b.priceEvidence).outcome!=='pending')next.priceEvidence=b.priceEvidence;
+    if(!b.offers&&j.type==='estimate_search'&&j.item&&b.priceEvidence&&!incompatibleDispenser(basic,b.priceEvidence)&&b.sources.some(s=>s.url===b.priceEvidence!.url)&&classifyEvidence(j.item,b.priceEvidence).outcome!=='pending')next.priceEvidence=b.priceEvidence;
   } else {
     next={...next,state:j.attempts>=maxAttempts?'failed':'queued',nextAttemptAt:addMs(now,60000*2**j.attempts),error:'Pesquisa indisponível ou resposta incompatível. Confira a configuração do OpenClaw.'};
   }
