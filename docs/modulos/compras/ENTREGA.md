@@ -758,3 +758,6 @@ Branch codex/compras, commit 77aa95f. Foco no título e rolagem do formulário. 
 
 ## Retomada de rascunhos
 Branch codex/compras, commit df0b60f. Etapa opcional persistida com o rascunho, incluindo a revisão. Tipos e orçamento validados. Sem migração.
+
+## Detalhe pela aba Estimativa
+Branch codex/compras, commit 6a3050c. Abre e posiciona Estimativas com a conferência recolhida. Tipos e workflow aprovados. Sem migração.
