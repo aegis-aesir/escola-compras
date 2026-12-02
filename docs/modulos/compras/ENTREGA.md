@@ -755,3 +755,6 @@ Branch codex/compras, commit c369602. Tipos e 18 testes de orçamento aprovados.
 
 ## Início da revisão no celular
 Branch codex/compras, commit 77aa95f. Foco no título e rolagem do formulário. Tipos e orçamento validados. Sem migração.
+
+## Retomada de rascunhos
+Branch codex/compras, commit df0b60f. Etapa opcional persistida com o rascunho, incluindo a revisão. Tipos e orçamento validados. Sem migração.
