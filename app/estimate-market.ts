@@ -14,7 +14,7 @@ export function incompatibleDispenser(basic:boolean,e:{url:string;title:string;a
   const identity=[e.title,new URL(e.url).pathname.replace(/[-_]/g,' '),e.analysis?.productName,e.analysis?.productQuote].join(' ');
   return basic&&automaticDispenser(categoryKey(identity));
 }
-export type MarketOffer={url:string;title:string;price:number;deliveredUnitCost?:number;local:boolean;excluded?:string};
+export type MarketOffer={url:string;title:string;price:number;priceQuote?:string;deliveredUnitCost?:number;local:boolean;excluded?:string};
 
 function median(sorted:number[]){
   const middle=Math.floor(sorted.length/2);

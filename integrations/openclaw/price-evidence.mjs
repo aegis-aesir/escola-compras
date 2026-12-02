@@ -21,6 +21,19 @@ function confirmsTowelHolder(item,page){
  const identity=[page?.title,quote&&compact(page?.text).includes(quote)?quote:''];
  return identity.some(value=>holder.test(words(value))&&towel.test(words(value)));
 }
+// A candidate documents the advertised total, never a comparable unit price.
+export function reviewCandidate(item,page){
+ const a=page.analysis;
+ if(a?.status!=='needs_review'||a.reviewCandidate!==true||a.sourceUrl!==page.url||
+    a.currency!=='BRL'||a.priceType!=='total'||!confirmsTowelHolder(item,page))return null;
+ const text=compact(page.text);
+ if(![a.productQuote,a.priceQuote].every(q=>typeof q==='string'&&q.trim().length>=3&&q.length<=2000&&text.includes(compact(q))))return null;
+ if(!Number.isFinite(a.priceAmount)||a.priceAmount<=0||a.priceAmount>10000000||
+    !pricesIn(a.priceQuote).includes(a.priceAmount)||!pricesIn(text).includes(a.priceAmount)||
+    typeof a.reason!=='string'||!a.reason.trim()||a.reason.length>2000)return null;
+ return {url:page.url,title:page.title,price:a.priceAmount,priceQuote:a.priceQuote,local:false,excluded:'A conferir: '+a.reason};
+}
+
 /** Validate the operational agent's analysis against the supplied page evidence.
  * @param {{name:string,spec?:string,unit:string}} item
  * @param {{url?:string,title:string,text:string,analysis?:any}} page

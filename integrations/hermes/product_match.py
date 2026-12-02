@@ -36,7 +36,12 @@ Não confunda aparelho com refil/acessório/peça, serviço com material, aplica
 Para cada chave, examine TODOS os requisitos contidos nela, inclusive medidas, material, capacidade e modelo.
 Use o item original como contexto e aplique só flexibilizações explícitas dos critérios. Marca de referência pode variar
 quando equivalente autorizado. Quantidade do pedido não significa tamanho obrigatório da embalagem.
-Se identidade, algum mínimo ou compatibilidade for contraditório, ambíguo ou sem prova, devolva needs_review sem preço.
+Se o produto estiver errado ou contradisser um requisito, devolva needs_review sem preço.
+Se a oferta principal for do tipo pedido e faltar apenas evidência de um requisito, devolva needs_review.
+Nesse caso, quando houver preço total à vista para a oferta identificada, inclua reviewCandidate:true,
+sourceUrl, productQuote (trecho literal identificando o produto), priceAmount, priceQuote (trecho literal com R$ e
+a condição de pagamento quando informada), currency:BRL, priceType:total e reason com o requisito a conferir.
+Não invente exigências. Esse candidato é apenas informativo. Não use parcela ou preço de outra variante.
 Para verified ou to_check, inclua matchKind ('same' ou 'equivalent') e matchProof, um objeto com EXATAMENTE as chaves
 de matchRequirements. Cada valor é uma lista de trechos literais da MESMA oferta que, juntos, comprovam tudo naquela chave.
 Não use produtos relacionados, termos de navegação ou avaliações de outra variante como prova. Explique a equivalência

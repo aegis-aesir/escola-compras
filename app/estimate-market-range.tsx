@@ -15,6 +15,6 @@ export function EstimateMarketRange({estimate,items}:{estimate:EstimateView;item
   return <>
     <span>{enough?'Faixa estimada do pedido: '+money(low)+' a '+money(high):'Faixa indisponível: são necessárias duas ofertas comparáveis por item.'}</span>
     {enough&&<small>A faixa considera o frete e o ICMS já incluídos na estimativa.</small>}
-    {products.some(p=>p.marketOffers?.length)&&<details><summary>Ofertas usadas e excluídas</summary>{products.filter(p=>p.marketOffers?.length).map(p=><section key={p.itemIndex}><b>{items[p.itemIndex!]?.name}</b><small>{p.researchedOn}</small>{p.marketOffers!.map(o=><p key={o.url}><a href={o.url} target="_blank" rel="noopener noreferrer">{o.title}</a> · {money(o.price)} por unidade · {o.excluded|| (o.local?'Loja em Manaus':'Localidade não comprovada')}</p>)}</section>)}</details>}
+    {products.some(p=>p.marketOffers?.length)&&<details><summary>Ofertas usadas, a conferir e excluídas</summary>{products.filter(p=>p.marketOffers?.length).map(p=><section key={p.itemIndex}><b>{items[p.itemIndex!]?.name}</b><small>{p.researchedOn}</small>{p.marketOffers!.map(o=><p key={o.url}><a href={o.url} target="_blank" rel="noopener noreferrer">{o.title}</a> · {o.priceQuote||money(o.price)+' por unidade'} · {o.excluded|| (o.local?'Loja em Manaus':'Localidade não comprovada')}</p>)}</section>)}</details>}
   </>;
 }

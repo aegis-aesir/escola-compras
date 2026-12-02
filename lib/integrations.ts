@@ -1,5 +1,5 @@
 import {basicDispenser,incompatibleDispenser,summarizeMarket,type MarketOffer} from '../app/estimate-market';
-import {classifyEvidence,classifyFreight} from '../integrations/openclaw/price-evidence.mjs';
+import {classifyEvidence,classifyFreight,reviewCandidate} from '../integrations/openclaw/price-evidence.mjs';
 import {schoolFreightDestination} from '../app/school-destination';
 import { z } from 'zod';
 import { type Purchase, type Item, type Supplier, type Settings, quotationMessage, quotationMessageTemplate, categorySchema, supplierSchema } from '../app/model';
@@ -461,7 +461,8 @@ const sourceSchema=z.object({title:z.string().trim().min(1).max(300),url:z.strin
 // resultado (o Site cai para o percentual); a regra classifyFreight decide o valor.
 const freightSchema=z.object({status:z.enum(['quoted','free','not_shown']),amount:z.number().nonnegative().max(1000000).optional(),quote:z.string().max(2000).optional(),cep:z.string().max(20).optional(),quantity:z.number().int().positive().max(100000).optional(),approximate:z.boolean().optional(),reason:z.string().max(2000).optional()}).optional().catch(undefined);
 const evidenceSchema=z.object({url:z.string().url().max(2000),title:z.string().max(300),text:z.string().max(12000),origin:z.enum(['public','authenticated_browser']).optional(),analysis:z.object({status:z.enum(['verified','to_check']),sourceUrl:z.string().url().max(2000),productName:z.string().max(300).optional(),productQuote:z.string().max(2000).optional(),priceAmount:z.number().positive().max(10000000),currency:z.literal('BRL'),priceType:z.literal('total'),priceQuote:z.string().max(2000).optional(),packageQuantity:z.number().optional(),unit:z.string().max(30).optional(),unitQuote:z.string().max(2000).optional(),itemMatches:z.boolean().optional(),unitMatches:z.boolean().optional(),reason:z.string().max(2000).optional(),freight:freightSchema,originState:z.string().max(2).optional().catch(undefined),originStateQuote:z.string().max(2000).optional().catch(undefined)})});
-const resultSchema=z.object({jobId:z.string().max(100),leaseToken:z.string().uuid(),outcome:z.enum(['success','error','uncertain']),sources:z.array(sourceSchema).max(5).optional(),browserResearch:z.object({state:z.enum(['ready','login_required','unverified','unavailable']),detail:z.string().max(600),profile:z.literal('compras'),checkedAt:z.string().datetime()}).optional(),priceEvidence:evidenceSchema.optional(),offers:z.array(evidenceSchema).max(5).optional(),analysisReason:z.string().max(800).optional(),providerMessageId:z.string().min(1).max(300).optional(),sentAt:z.string().datetime().optional()});
+const candidateSchema=evidenceSchema.extend({analysis:evidenceSchema.shape.analysis.extend({status:z.literal('needs_review'),reviewCandidate:z.literal(true)})});
+const resultSchema=z.object({jobId:z.string().max(100),leaseToken:z.string().uuid(),outcome:z.enum(['success','error','uncertain']),sources:z.array(sourceSchema).max(5).optional(),browserResearch:z.object({state:z.enum(['ready','login_required','unverified','unavailable']),detail:z.string().max(600),profile:z.literal('compras'),checkedAt:z.string().datetime()}).optional(),priceEvidence:evidenceSchema.optional(),offers:z.array(evidenceSchema).max(5).optional(),candidates:z.array(candidateSchema).max(5).optional(),analysisReason:z.string().max(800).optional(),providerMessageId:z.string().min(1).max(300).optional(),sentAt:z.string().datetime().optional()});
 export async function completeJob(db:D1Database,input:unknown,now:string) {
   const b=resultSchema.parse(input),j=await row<IntegrationJob>(db,b.jobId,jobKind);
   if(!j||j.leaseToken!==b.leaseToken)throw new FlowError('Processamento expirado ou não reconhecido.',409);
@@ -484,6 +485,11 @@ export async function completeJob(db:D1Database,input:unknown,now:string) {
         if(checked.outcome!=='verified')continue;
         const freight=classifyFreight(j.item,e,schoolFreightDestination);
         offers.push({url:e.url,title:e.title,price:checked.unitPrice,...(freight?.outcome==='verified'?{deliveredUnitCost:checked.unitPrice+freight.value/j.item.quantity}:{}),...(incompatibleDispenser(basic,e)?{excluded}:{}),local:/(?:loja|retirada|endereço) (?:física )?(?:em |na loja de )?Manaus\b/i.test(e.text)});
+      }
+      for(const page of b.candidates||[]){
+        if(!b.sources.some(source=>source.url===page.url))continue;
+        const candidate=reviewCandidate(j.item,page);
+        if(candidate)offers.push(candidate);
       }
       next.market=summarizeMarket(offers);
       const representative=next.market?.offers.find(o=>o.url===next.market?.selectedUrl);

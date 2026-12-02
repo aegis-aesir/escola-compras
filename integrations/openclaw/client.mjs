@@ -1,6 +1,6 @@
 import {researchMercadoLivre} from './mercado-browser.mjs';
 import {analyzePages} from './agent-estimator.mjs';
-import {classifyEvidence,towelHolderRequest,wrongPaperSource} from './price-evidence.mjs';
+import {classifyEvidence,reviewCandidate,towelHolderRequest,wrongPaperSource} from './price-evidence.mjs';
 import { createHmac } from 'node:crypto';
 import { isGoogleMapsUrl, knownStores, prioritizeKnownStores } from './search-utils.mjs';
 import { routeTool } from './agent-routing.mjs';
@@ -186,7 +186,7 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
       const pages=await Promise.all(webSources.slice(0,Math.max(0,(job.marketSearch?5:3)-browserPages.length)).map(readPage));
       const available=[...browserPages,...pages.filter(Boolean)];
       if(job.marketSearch){
-        const offers=[],reasons=[];
+        const offers=[],candidates=[],reasons=[];
         let analyzed=0,errors=0;
         const analyzeBatch=async(batch,prefix)=>{
           const results=await Promise.allSettled(batch.map(async(page,index)=>{
@@ -198,7 +198,10 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
             if(result.status==='rejected'){errors++;continue}
             analyzed++;
             const {evidence,checked}=result.value;
-            if(checked.outcome==='pending')reasons.push(new URL(evidence.url).hostname+': '+checked.reason);
+            if(checked.outcome==='pending'){
+              reasons.push(new URL(evidence.url).hostname+': '+checked.reason);
+              if(reviewCandidate(job.item,evidence))candidates.push(evidence);
+            }
             else offers.push(evidence);
           }
         };
@@ -219,9 +222,11 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
         }
         if(!analyzed&&errors)throw new Error('Análise indisponível');
         const used=new Set(offers.map(o=>o.url));
-        const selected=[...sources,...retrySources].sort((a,b)=>Number(used.has(b.url))-Number(used.has(a.url))).slice(0,5);
+        const pending=new Set(candidates.map(o=>o.url));
+        const priority=source=>used.has(source.url)?2:Number(pending.has(source.url));
+        const selected=[...sources,...retrySources].sort((a,b)=>priority(b)-priority(a)).slice(0,5);
         const summary=offers.length?'Pesquisa de preços por oferta concluída.':'Sem preço compatível nas fontes consultadas. '+(reasons.slice(0,2).join(' ')||'Nenhuma página com conteúdo disponível para análise.');
-        return {...result,outcome:'success',sources:selected,browserResearch,offers,analysisReason:[summary,...storeNotes].join(' ').slice(0,800)};
+        return {...result,outcome:'success',sources:selected,browserResearch,offers:offers.filter(o=>selected.some(s=>s.url===o.url)).slice(0,5),candidates:candidates.filter(o=>selected.some(s=>s.url===o.url)).slice(0,5),analysisReason:[summary,...storeNotes].join(' ').slice(0,800)};
       }
       if(!available.length)return {...result,outcome:'success',sources,browserResearch,analysisReason:browserResearch?.detail||'Não foi possível ler as páginas dos produtos.'};
       const analysis=await analyzeJob(job,available);

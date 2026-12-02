@@ -36,12 +36,21 @@ try {
    return {url,title:source.title,text:[source.title,priceQuote,'Por unidade.',i<3?'Retirada em Manaus':''].join(' '),
      analysis:{...analysis,sourceUrl:url,priceAmount:price,priceQuote}};
  });
- await api.completeJob(db,{jobId:marketJob.id,leaseToken:marketJob.leaseToken,outcome:'success',offers,
-   sources:offers.map(o=>({url:o.url,title:o.title,description:''})),analysisReason:'Pesquisa concluída'},now);
+ const candidateUrl='https://candidato.example/item';
+ const candidateTitle='Assento sanitário Modelo Alfa';
+ const candidateQuote='R$ 14,00 à vista no Pix';
+ const candidate={url:candidateUrl,title:candidateTitle,text:candidateTitle+' · '+candidateQuote,
+   analysis:{status:'needs_review',reviewCandidate:true,sourceUrl:candidateUrl,productQuote:candidateTitle,
+     priceAmount:14,currency:'BRL',priceType:'total',priceQuote:candidateQuote,reason:'Cor a conferir'}};
+ await api.completeJob(db,{candidates:[candidate],jobId:marketJob.id,leaseToken:marketJob.leaseToken,outcome:'success',offers,
+   sources:[...offers,candidate].map(o=>({url:o.url,title:o.title,description:''})),analysisReason:'Pesquisa concluída'},now);
  const market=(await api.rows(db,'request')).find(r=>r.id===marketRequest.id).estimate;
  const product=market.lines.find(l=>l.kind==='product');
  assert.equal(product.sourceUrl,offers[0].url);
  assert.equal(product.value,71.98);
+ const retained=product.marketOffers.find(o=>o.url===candidateUrl);
+ assert.equal(retained.priceQuote,candidateQuote);
+ assert.match(retained.excluded,/Cor a conferir/);
  assert.equal(market.total,359.90);
  assert.deepEqual(product.marketOffers.filter(o=>!o.excluded).map(o=>o.price),[71.98,96.54]);
  const dispenser={...request,id:'basic-dispenser',items:[{...item,name:'Dispenser de álcool em gel',spec:'',quantity:2}]};

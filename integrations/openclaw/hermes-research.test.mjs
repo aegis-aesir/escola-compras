@@ -70,3 +70,20 @@ test('verificação do Google vira pendência com motivo e encerra as buscas', a
   assert.equal(result.analysisReason,reason);
   assert.deepEqual(result.sources,[]);
 });
+
+test('preço com requisito em aberto segue com a condição de pagamento fora das ofertas comparáveis', async()=>{
+  const candidateUrl='https://www.amazon.com.br/dp/B000000001';
+  const title='Dispenser para papel toalha em bobina';
+  const quote='R$ 142,40 à vista no Pix';
+  const run=async (_config,request)=>{
+    if(request.op==='search')return {results:[{url:candidateUrl,title}]};
+    if(request.op==='extract')return {title,text:title+' · '+quote};
+    return {status:'needs_review',sourceUrl:candidateUrl,reviewCandidate:true,productQuote:title,priceQuote:quote,
+      priceType:'total',currency:'BRL',priceAmount:142.4,reason:'Capacidade de 300 m a conferir.'};
+  };
+  const result=await executeJob(bridgeConfig({...baseEnv,...on}),{...job,item:{name:title,unit:'un',quantity:1},marketSearch:'Lojas Queiroz'},undefined,undefined,run);
+  assert.deepEqual(result.offers,[]);
+  assert.equal(result.candidates.length,1);
+  assert.equal(result.candidates[0].analysis.priceQuote,quote);
+  assert.match(result.candidates[0].analysis.reason,/300 m/);
+});
