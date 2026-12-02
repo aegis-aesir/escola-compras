@@ -770,3 +770,6 @@ Branch codex/compras, commit b763e60. Ponte e Site aceitam múltiplas evidência
 
 ## Acionamento de dispensers
 Branch codex/compras, commit c9fb065. Pesquisa e validação distinguem modelo básico de automático; oferta incompatível isolada gera pendência. Teste integrado e tipos aprovados. Sem migração.
+
+## Custo-benefício na estimativa
+Branch codex/compras, commit 085c688. Seleciona a oferta válida de menor custo, considerando frete quando comparável. Tipos e testes de estimativa aprovados. Sem migração.
