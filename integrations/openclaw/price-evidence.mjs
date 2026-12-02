@@ -1,10 +1,32 @@
 const compact=value=>String(value||'').replace(/\s+/g,' ').trim();
 const pricesIn=text=>[...String(text||'').matchAll(/R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})(?!\d)/g)].map(m=>Number(m[1].replace(/\./g,'').replace(',','.')));
+const words=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[-_/]+/g,' ');
+const towel=/\b(?:papel\s+(?:de\s+)?toalhas?|toalhas?\s+(?:de\s+papel|(?:em\s+)?(?:bobina|rolo)|interfolhad[ao]s?))\b/;
+const tissue=/\b(?:papel\s+(?:higienic[oa]|sanitari[oa])|higienico\s+rolao)\b/;
+const holder=/\b(?:dispens(?:er(?:s|es)?|ador(?:es)?)|papeleiras?|toalheiros?|porta\s+(?:papel|toalhas?)|suporte\s+(?:de|para))\b/;
+export function towelHolderRequest(item){
+ const name=words([item?.name,item?.spec].join(' '));
+ return holder.test(name)&&towel.test(name)&&!tissue.test(name);
+}
+export function wrongPaperSource(item,source){
+ return towelHolderRequest(item)&&[source?.title,source?.url,source?.analysis?.productName,source?.analysis?.productQuote].some(value=>tissue.test(words(value)));
+}
+function confirmsTowelHolder(item,page){
+ if(!towelHolderRequest(item))return true;
+ if(wrongPaperSource(item,page))return false;
+ const title=words(page?.title);
+ if(towel.test(title)&&!holder.test(title))return false;
+ if(/^\s*(?:refil|recarga|bobina|papel\s+toalha)\b/.test(title)&&/\bpara\s+(?:uso\s+em\s+)?(?:dispenser|toalheiro|papeleira)/.test(title))return false;
+ const quote=compact(page?.analysis?.productQuote);
+ const identity=[page?.title,quote&&compact(page?.text).includes(quote)?quote:''];
+ return identity.some(value=>holder.test(words(value))&&towel.test(words(value)));
+}
 /** Validate the operational agent's analysis against the supplied page evidence.
  * @param {{name:string,spec?:string,unit:string}} item
  * @param {{url?:string,title:string,text:string,analysis?:any}} page
  */
 export function extractReference(item,page) {
+ if(!confirmsTowelHolder(item,page))return null;
  const a=page?.analysis;
  if(!a||a.status!=='verified'||a.sourceUrl!==page.url||a.currency!=='BRL'||a.priceType!=='total'||a.itemMatches!==true||a.unitMatches!==true)return null;
  if(a.unit!==item.unit||typeof a.priceAmount!=='number'||!Number.isFinite(a.priceAmount)||a.priceAmount<=0||a.priceAmount>10000000||!Number.isInteger(a.packageQuantity)||a.packageQuantity<1||a.packageQuantity>100000)return null;
@@ -24,6 +46,7 @@ export function extractReference(item,page) {
  * @returns {{outcome:'verified',unitPrice:number}|{outcome:'to_check',unitPrice:number,reason:string}|{outcome:'pending',reason:string}}
  */
 export function classifyEvidence(item,page) {
+ if(!confirmsTowelHolder(item,page))return {outcome:'pending',reason:'O anúncio não comprova um dispenser de papel-toalha compatível.'};
  const verified=extractReference(item,page);
  if(verified)return {outcome:'verified',unitPrice:verified.unitPrice};
  const a=page?.analysis;

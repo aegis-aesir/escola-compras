@@ -1,6 +1,6 @@
 import {researchMercadoLivre} from './mercado-browser.mjs';
 import {analyzePages} from './agent-estimator.mjs';
-import {classifyEvidence} from './price-evidence.mjs';
+import {classifyEvidence,towelHolderRequest,wrongPaperSource} from './price-evidence.mjs';
 import { createHmac } from 'node:crypto';
 import { isGoogleMapsUrl, knownStores, prioritizeKnownStores } from './search-utils.mjs';
 import { routeTool } from './agent-routing.mjs';
@@ -108,12 +108,18 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
       browserPages=browsing.pages;browserSources=browsing.sources;
       browserResearch={state:browsing.state,detail:browsing.detail,profile:'compras',checkedAt:new Date().toISOString()};
     }
+    const towelRequest=job.type==='estimate_search'&&towelHolderRequest(job.item);
+    const queryFor=query=>towelRequest?query+' "papel toalha" -"papel higiênico"':query;
+    if(towelRequest){
+      browserSources=browserSources.filter(source=>!wrongPaperSource(job.item,source));
+      browserPages=browserPages.filter(page=>!wrongPaperSource(job.item,page));
+    }
     let webSources=[];
     const storeNotes=[];
     const hygieneSearch=job.type==='estimate_search'&&job.marketSearch?.includes('Lojas Queiroz');
     try {
-      const response=await invokeJob({tool:'web_search',args:{query:job.query,count:5},idempotencyKey:job.id});
-      webSources=searchSources(response);
+      const response=await invokeJob({tool:'web_search',args:{query:queryFor(job.query),count:5},idempotencyKey:job.id});
+      webSources=searchSources(response).filter(source=>!wrongPaperSource(job.item,source));
     }catch{if(!browserResearch&&!hygieneSearch)throw new Error('Pesquisa indisponível.');}
     // Mercado Livre must use its authenticated browser when this mode is enabled.
     if(config.browserResearch)webSources=webSources.filter(s=>!/(^|\.)mercadolivre\.com(?:\.br)?$/.test(new URL(s.url).hostname));
@@ -134,8 +140,9 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
           }
           let candidate,failed=false;
           try{
-            const found=await invokeJob({tool:'web_search',args:{query:'site:'+store.domain+' '+itemName,count:5},idempotencyKey:job.id+':'+store.key});
+            const found=await invokeJob({tool:'web_search',args:{query:queryFor('site:'+store.domain+' '+itemName),count:5},idempotencyKey:job.id+':'+store.key});
             candidate=searchSources(found).find(source=>{
+              if(wrongPaperSource(job.item,source))return false;
               const url=new URL(source.url);
               return (url.hostname===store.domain||url.hostname.endsWith('.'+store.domain))&&store.product(url);
             });
@@ -149,8 +156,8 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
         webSources=[...candidates,...webSources.filter(s=>!/casa[\s+_-]*(?:das[\s+_-]*)?correias/i.test([s.title,s.url,s.description].join(' ')))];
       }else{
         try{
-          const local=await invokeJob({tool:'web_search',args:{query:job.marketSearch,count:3},idempotencyKey:job.id+':local'});
-          webSources=[...searchSources(local).slice(0,2),...webSources];
+          const local=await invokeJob({tool:'web_search',args:{query:queryFor(job.marketSearch),count:3},idempotencyKey:job.id+':local'});
+          webSources=[...searchSources(local).filter(source=>!wrongPaperSource(job.item,source)).slice(0,2),...webSources];
         }catch{/* Continue with available sources. */}
       }
       const seen=new Set(browserSources.map(s=>s.url));
