@@ -13,3 +13,13 @@ test('a declaração de correspondência do agente não torna outro produto comp
  }
  assert.equal(classifyEvidence(item,page('Dispenser para toalha em bobina')).outcome,'verified');
 });
+test('aceita preço inteiro exibido no anúncio sem perder os centavos de outro preço',()=>{
+ const offer=page('Dispenser Toalheiro Papel Toalha Bobina Com Alavanca 300m');
+ offer.analysis.priceQuote='R$ 336';
+ offer.analysis.priceAmount=336;
+ offer.text=offer.text.replace('R$ 90,00','R$ 336');
+ assert.equal(classifyEvidence(item,offer).outcome,'verified');
+ for(const suffix of [',90',' 90','.90']){
+   assert.equal(classifyEvidence(item,{...offer,text:offer.text+suffix}).outcome,'pending');
+ }
+});

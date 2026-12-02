@@ -1,5 +1,5 @@
 const compact=value=>String(value||'').replace(/\s+/g,' ').trim();
-const pricesIn=text=>[...String(text||'').matchAll(/R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})(?!\d)/g)].map(m=>Number(m[1].replace(/\./g,'').replace(',','.')));
+const pricesIn=text=>[...String(text||'').matchAll(/R\$\s*((?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{2})?)(?!\d|[.,]\d|\s+\d{2}\b)/g)].map(m=>Number(m[1].replace(/\./g,'').replace(',','.')));
 const words=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[-_/]+/g,' ');
 const towel=/\b(?:papel\s+(?:de\s+)?toalhas?|toalhas?\s+(?:de\s+papel|(?:em\s+)?(?:bobina|rolo)|interfolhad[ao]s?))\b/;
 const tissue=/\b(?:papel\s+(?:higienic[oa]|sanitari[oa])|higienico\s+rolao)\b/;
@@ -33,7 +33,7 @@ export function extractReference(item,page) {
  if(typeof a.reason!=='string'||a.reason.trim().length<10||a.reason.length>2000||typeof a.productName!=='string'||a.productName.trim().length<2||a.productName.length>300)return null;
  const evidence=compact(page.text);
  for(const quote of [a.productQuote,a.priceQuote,a.unitQuote])if(typeof quote!=='string'||quote.trim().length<3||quote.length>2000||!evidence.includes(compact(quote)))return null;
- if(!pricesIn(a.priceQuote).includes(a.priceAmount))return null;
+ if(!pricesIn(a.priceQuote).includes(a.priceAmount)||!pricesIn(evidence).includes(a.priceAmount))return null;
  const unitPrice=Math.round(a.priceAmount/a.packageQuantity*100)/100;
  return unitPrice>0?{unitPrice}:null;
 }
