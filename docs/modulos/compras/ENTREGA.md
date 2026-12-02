@@ -787,3 +787,5 @@ Branch codex/compras, commit 3b47550. Total da estimativa no topo do detalhe. Ti
 Branch codex/compras, commit ee311e5. Consulta ao domínio oficial e leitura da página Benefit para papel-toalha em rolo. Preço validado em cada pesquisa. Testes Hermes e lojas aprovados. Sem migração ou mudança do Site.
 
 Pesquisa de estimativa de dispensers · codex/compras 24820fc. Consultas individuais a Queiroz, Cocil e Mercado Livre. Oito testes passaram. Sem migração. Arquivos: integrations/openclaw/client.mjs e known-stores.test.mjs.
+
+Dispenser de papel-toalha · codex/compras b6b862b. Busca e evidência rejeitam papel higiênico e exigem identificação do dispenser. Testes de regressão e fluxo local. Sem migração.
