@@ -743,3 +743,6 @@ Branch codex/compras, commit 20636a2. Fundo responsivo de 360 a 960 px. Sem migr
 
 ## Itens guiados por campo
 Branch codex/compras, commit 739e862. Perguntas individuais, indicação dos opcionais e inclusão de outros itens antes das verificações. Tipos, orçamento, simplificação e workflow aprovados. Sem migração.
+
+## Identificação de campos opcionais
+Branch codex/compras, commit 933da49. Rótulos no assistente e na revisão dos três modelos seguem a obrigatoriedade condicional. Tipos e 18 testes de orçamento aprovados. Sem migração.
