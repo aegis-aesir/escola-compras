@@ -314,7 +314,7 @@ function searchOutcomeLine(item:Item,itemIndex:number,j:IntegrationJob,now:strin
   if(evidence&&evidence.outcome!=='pending'){
     const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Manaus'}).format(new Date(j.researchedAt!));
     // Ticket 08: UF de origem da loja, quando a evidência a traz (ponte antiga: ausente).
-    if(j.market&&j.market.offers.filter(o=>!o.excluded).length>1){
+    if(j.market&&!j.market.selectedUrl&&j.market.offers.filter(o=>!o.excluded).length>1){
       return {kind:'product',itemIndex,value:j.market.value,marketOffers:j.market.offers,origin:'automatic',sourceName:'Mediana das ofertas comparáveis',researchedOn:day,author:'Sistema',at:now};
     }
     const origin=researchOriginState(j.priceEvidence!);
@@ -451,7 +451,7 @@ export async function claimJob(db:D1Database,env:IntegrationEnv,now:string,canSe
     // Ticket 07: a pesquisa de estimativa leva o CEP comercial da escola e a quantidade pedida
     // para a simulação do frete. Não é gravado na tarefa; ponte antiga ignora o campo.
     const freightSimulation=j.type==='estimate_search'&&j.item&&!j.item.subscription&&r.form?.kind!=='digital'?{...schoolFreightDestination,quantity:j.item.quantity}:undefined;
-    if(await update(db,j,next,j.requestId,'Ponte OpenClaw',test?'Teste único autorizado por tarefa, versão, destino e prazo; modelo revisado com histórico':'Processamento da integração iniciado',now,guards,j.manualSelection||test?r.id:j.id)){trace('claimed');return {...next,...(j.type==='estimate_search'&&j.item&&basicDispenser(j.item,j.researchCriteria)?{query:j.query+' acionamento manual -automático -automatica -sensor'}:{}),version:j.version+1,...(freightSimulation&&j.item?{marketSearch:[j.researchCriteria?.searchName||j.item.name,basicDispenser(j.item,j.researchCriteria)?'manual -sensor':'','preço loja Manaus',...(isHygieneDispenser(j.item.name)?['('+hygieneStores.map(name=>'"'+name+'"').join(' OR ')+')']:[])].join(' ')}:{}),...(freightSimulation?{freightSimulation}:{})};}
+    if(await update(db,j,next,j.requestId,'Ponte OpenClaw',test?'Teste único autorizado por tarefa, versão, destino e prazo; modelo revisado com histórico':'Processamento da integração iniciado',now,guards,j.manualSelection||test?r.id:j.id)){trace('claimed');return {...next,...(j.type==='estimate_search'&&j.item?{query:j.query+' menor preço'+(basicDispenser(j.item,j.researchCriteria)?' acionamento manual -automático -automatica -sensor':'')}:{}),version:j.version+1,...(freightSimulation&&j.item?{marketSearch:[j.researchCriteria?.searchName||j.item.name,basicDispenser(j.item,j.researchCriteria)?'manual -sensor':'','preço loja Manaus',...(isHygieneDispenser(j.item.name)?['('+hygieneStores.map(name=>'"'+name+'"').join(' OR ')+')']:[])].join(' ')}:{}),...(freightSimulation?{freightSimulation}:{})};}
     trace('cas_not_matched');
   }
   return null;
@@ -481,10 +481,12 @@ export async function completeJob(db:D1Database,input:unknown,now:string) {
       const offers:MarketOffer[]=[];
       for(const e of valid){
         const checked=classifyEvidence(j.item,e);
-        if(checked.outcome==='verified')offers.push({url:e.url,title:e.title,price:checked.unitPrice,...(incompatibleDispenser(basic,e)?{excluded}:{}),local:/(?:loja|retirada|endereço) (?:física )?(?:em |na loja de )?Manaus\b/i.test(e.text)});
+        if(checked.outcome!=='verified')continue;
+        const freight=classifyFreight(j.item,e,schoolFreightDestination);
+        offers.push({url:e.url,title:e.title,price:checked.unitPrice,...(freight?.outcome==='verified'?{deliveredUnitCost:checked.unitPrice+freight.value/j.item.quantity}:{}),...(incompatibleDispenser(basic,e)?{excluded}:{}),local:/(?:loja|retirada|endereço) (?:física )?(?:em |na loja de )?Manaus\b/i.test(e.text)});
       }
       next.market=summarizeMarket(offers);
-      const representative=next.market?.offers.find(o=>!o.excluded);
+      const representative=next.market?.offers.find(o=>o.url===next.market?.selectedUrl);
       next.priceEvidence=representative?valid.find(e=>e.url===representative.url):valid.find(e=>!incompatibleDispenser(basic,e)&&classifyEvidence(j.item!,e).outcome==='to_check');
       if(!next.priceEvidence&&valid.some(e=>incompatibleDispenser(basic,e)))next.analysisReason=excluded+' Nenhum preço comparável comprovado.';
     }

@@ -40,8 +40,9 @@ try {
    sources:offers.map(o=>({url:o.url,title:o.title,description:''})),analysisReason:'Pesquisa concluída'},now);
  const market=(await api.rows(db,'request')).find(r=>r.id===marketRequest.id).estimate;
  const product=market.lines.find(l=>l.kind==='product');
- assert.equal(product.value,84.26);
- assert.equal(market.total,421.30);
+ assert.equal(product.sourceUrl,offers[0].url);
+ assert.equal(product.value,71.98);
+ assert.equal(market.total,359.90);
  assert.deepEqual(product.marketOffers.filter(o=>!o.excluded).map(o=>o.price),[71.98,96.54]);
  const dispenser={...request,id:'basic-dispenser',items:[{...item,name:'Dispenser de álcool em gel',spec:'',quantity:2}]};
  await db.prepare('INSERT INTO records VALUES (?,?,?,1)').bind(dispenser.id,'request',JSON.stringify(dispenser)).run();

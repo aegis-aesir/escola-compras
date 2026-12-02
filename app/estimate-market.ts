@@ -14,7 +14,7 @@ export function incompatibleDispenser(basic:boolean,e:{url:string;title:string;a
   const identity=[e.title,new URL(e.url).pathname.replace(/[-_]/g,' '),e.analysis?.productName,e.analysis?.productQuote].join(' ');
   return basic&&automaticDispenser(categoryKey(identity));
 }
-export type MarketOffer={url:string;title:string;price:number;local:boolean;excluded?:string};
+export type MarketOffer={url:string;title:string;price:number;deliveredUnitCost?:number;local:boolean;excluded?:string};
 
 function median(sorted:number[]){
   const middle=Math.floor(sorted.length/2);
@@ -22,21 +22,24 @@ function median(sorted:number[]){
 }
 
 export function summarizeMarket(offers:MarketOffer[]){
-  const byStore=new Map<string,MarketOffer>();
-  for(const offer of offers){
-    const store=new URL(offer.url).hostname.replace(/^www\./,'');
-    if(!byStore.has(store)||byStore.get(store)?.excluded&&!offer.excluded)byStore.set(store,{...offer});
-  }
-  const all=[...byStore.values()];
+  const all=offers.filter((offer,index)=>offers.findIndex(other=>other.url===offer.url)===index).map(o=>({...o}));
   const local=all.some(o=>o.local&&!o.excluded);
   for(const o of all)if(local&&!o.local&&!o.excluded)o.excluded='Sem comprovação de loja em Manaus';
   const comparable=all.filter(o=>!o.excluded).sort((a,b)=>a.price-b.price);
-  if(comparable.length>=3){
-    const prices=comparable.map(o=>o.price),center=median(prices);
+  const byStore=new Map<string,number>();
+  for(const offer of comparable){
+    const store=new URL(offer.url).hostname.replace(/^www\./,'');
+    if(!byStore.has(store))byStore.set(store,offer.price);
+  }
+  if(byStore.size>=3){
+    const prices=[...byStore.values()],center=median(prices);
     const deviation=median(prices.map(p=>Math.abs(p-center)).sort((a,b)=>a-b));
     for(const o of comparable)if(Math.abs(o.price-center)>Math.max(3.5*1.4826*deviation,center*0.5))o.excluded='Preço atípico';
   }
   const used=comparable.filter(o=>!o.excluded);
   if(!used.length)return all.length?{offers:all,value:null}:undefined;
-  return {offers:all,value:Math.round(median(used.map(o=>o.price))*100)/100};
+  const freightKnown=used.every(o=>o.deliveredUnitCost!==undefined);
+  const cost=(o:MarketOffer)=>freightKnown?o.deliveredUnitCost!:o.price;
+  const best=used.reduce((a,b)=>cost(a)<=cost(b)?a:b);
+  return {offers:all,value:best.price,selectedUrl:best.url};
 }
