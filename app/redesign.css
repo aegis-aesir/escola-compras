@@ -481,3 +481,5 @@ td,td small,.title-link,.member-row,.supplier p,.integration-banner p {overflow-
 @media print {
   .login-shell::before, .app-shell::before { display: none; }
 }
+
+.cost-comparison>div:only-child {grid-column:1/-1}

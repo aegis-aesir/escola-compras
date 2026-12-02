@@ -39,6 +39,7 @@ export type EstimateLine={
   // ICMS (ticket 08). Produto: UF de origem da loja trazida pela pesquisa (verified quando o
   // trecho da página a comprova). Linha de ICMS: UF usada e de onde veio, exceção escolhida,
   // alíquotas, base (produto + frete) e a vigência da tabela que valeu no cálculo.
+  purchaseScope?:'local'|'outside';
   originState?:Uf;
   originStateVerified?:boolean;
   originStateSource?:'research'|'manual';
@@ -312,10 +313,11 @@ export function withIcmsLines(lines:EstimateLine[],items:Pick<Item,'quantity'|'s
     const k=out.findIndex(l=>l.kind==='icms'&&l.itemIndex===i),current=k<0?undefined:out[k];
     const product=out.find(l=>l.kind==='product'&&l.itemIndex===i);
     const manualUf=current?.originStateSource==='manual'&&isUf(current.originState)?current.originState:undefined;
-    const uf=manualUf||(product?.value!=null&&isUf(product.originState)?product.originState:undefined);
+    const uf=manualUf||(current?.purchaseScope==='outside'&&product?.originState==='AM'?undefined:product?.value!=null&&isUf(product.originState)?product.originState:undefined);
     const carry:Partial<EstimateLine>=manualUf?{originState:manualUf,originStateSource:'manual',...(current?.icmsException?{icmsException:current.icmsException}:{})}:{};
     let next:EstimateLine;
     if(policy.digital||item.subscription)next={kind:'icms',itemIndex:i,value:null,origin:'not_applicable',reason:'Assinatura digital: serviço digital, sem DIFAL de mercadoria — ICMS não se aplica.',author:'Sistema',at};
+    else if(current?.purchaseScope==='local')return;
     else if(current?.origin==='manual'&&current.icmsRate===undefined&&current.value!==null)return;
     else if(!icms.enabled)next={kind:'icms',itemIndex:i,value:null,origin:'awaiting_accountant',reason:icmsDisabledReason,...carry,author:'Sistema',at};
     else if(!uf)next={kind:'icms',itemIndex:i,value:null,origin:icms.table&&product?.value!=null?'to_check':'pending',reason:icms.table?(product?.value!=null?icmsNoOriginReason:'ICMS aguardando o preço do produto.'):'Tabela de ICMS vigente não cadastrada pelo Master.',author:'Sistema',at};
@@ -332,6 +334,7 @@ export function withIcmsLines(lines:EstimateLine[],items:Pick<Item,'quantity'|'s
         else next={...computed,origin:'to_check',reason:`Origem ${uf} identificada pela pesquisa, sem trecho da página que a comprove. `+computed.reason};
       }
     }
+    if(current?.purchaseScope==='outside')next.purchaseScope='outside';
     if(current&&JSON.stringify({...current,at:''})===JSON.stringify({...next,at:''}))return;
     if(k<0)out.push(next);else out[k]=next;
   });
@@ -358,22 +361,28 @@ export function estimateIcmsIssues(r:Pick<Purchase,'items'|'estimate'|'form'>,ic
 // ICMS na revisão: UF de origem informada (o Site aplica a tabela vigente; AM = não se aplica)
 // ou valor manual com justificativa. Vale para ICMS pendente, a conferir, manual ou de loja do
 // AM a corrigir; o ICMS comprovado e o aceito permanecem. Exige a chave ligada.
-export type EstimateIcmsEntry={itemIndex:number;uf:string;exception?:string}|{itemIndex:number;value:number;sourceName:string};
+export type EstimateIcmsEntry={itemIndex:number;purchaseScope:'local'|'outside'}|{itemIndex:number;uf:string;exception?:string}|{itemIndex:number;value:number;sourceName:string};
 const icmsEditable=(l:EstimateLine)=>estimateEditableOrigins.includes(l.origin)||l.origin==='not_applicable'&&!!l.originState;
 export function fillEstimateIcms(r:Pick<Purchase,'items'|'estimate'|'form'>,entries:EstimateIcmsEntry[],actor:string,now:string,policy:FreightPolicy):{estimate:Estimate;edits:EstimateEdit[]}{
   const e=r.estimate;
   if(!e||!Array.isArray(e.lines))throw new EstimateEditError('O ICMS por item vale para estimativas por item.',409);
-  if(!policy.icms?.enabled)throw new EstimateEditError(icmsDisabledReason,409);
+  if(!policy.icms?.enabled&&entries.some(entry=>!('purchaseScope' in entry)))throw new EstimateEditError(icmsDisabledReason,409);
   let lines=estimateFromLines(e.lines,r.items,{notes:e.notes,recordedAt:e.recordedAt,method:e.method},policy).lines!;const edits:EstimateEdit[]=[];
   for(const entry of entries){
     const item=r.items[entry.itemIndex];
     if(!item)throw new EstimateEditError('Item inexistente nesta solicitação.');
     const at=lines.findIndex(l=>l.kind==='icms'&&l.itemIndex===entry.itemIndex),previous=lines[at];
-    if(!previous||!icmsEditable(previous))throw new EstimateEditError(previous?.origin==='not_applicable'?`ICMS não se aplica a ${item.name}.`:`O ICMS de ${item.name} já foi aceito ou comprovado e permanece.`,409);
+    if(!previous||item.subscription||r.form?.kind==='digital'||(!('purchaseScope' in entry)&&!icmsEditable(previous)))throw new EstimateEditError(previous?.origin==='not_applicable'?`ICMS não se aplica a ${item.name}.`:`O ICMS de ${item.name} já foi aceito ou comprovado e permanece.`,409);
     let line:EstimateLine;
-    if('uf' in entry){
+    if('purchaseScope' in entry){
+      const local=entry.purchaseScope==='local';
+      line={kind:'icms',itemIndex:entry.itemIndex,purchaseScope:entry.purchaseScope,value:null,
+        origin:local?'not_applicable':policy.icms?.enabled?'pending':'awaiting_accountant',
+        ...(local?{originState:'AM',originStateSource:'manual'} as const:{}),
+        reason:local?'Compra prevista no Amazonas. DIFAL não se aplica.':'Compra prevista fora do Amazonas.',author:actor,at:now};
+    }else if('uf' in entry){
       if(!isUf(entry.uf))throw new EstimateEditError('UF de origem inválida.');
-      const calc=icmsCalc(entry.itemIndex,item,lines,policy.icms.table,entry.uf,'manual',entry.exception||undefined);
+      const calc=icmsCalc(entry.itemIndex,item,lines,policy.icms?.table,entry.uf,'manual',entry.exception||undefined);
       if(!calc.line)throw new EstimateEditError(calc.error!,409);
       line={...calc.line,origin:calc.line.origin==='not_applicable'?'not_applicable':'manual',author:actor,at:now};
     }else line={kind:'icms',itemIndex:entry.itemIndex,value:cents(entry.value),origin:'manual',sourceName:entry.sourceName,reason:'ICMS informado manualmente.',author:actor,at:now};

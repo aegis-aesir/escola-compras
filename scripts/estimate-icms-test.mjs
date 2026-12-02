@@ -74,6 +74,15 @@ try{
  assert.match(html,/Aguardando contador: o cálculo do ICMS/);assert.doesNotMatch(html,/Calcular ICMS/);
  assert.equal((await post({action:'estimate_icms',id:'off',version:off.version,entries:[{itemIndex:0,uf:'SP'}]})).status,409,'chave desligada: sem ICMS manual');
 
+ assert.doesNotMatch(panel(off,'geral',offSettings),/Aguardando cotação/);
+ assert.match(panel(off,'administrativo',offSettings),/Aguardando cotação/);
+ for(const scope of ['local','outside']){
+  await ok({action:'estimate_icms',id:'off',version:off.version,entries:[{itemIndex:0,purchaseScope:scope}]});
+  off=await read('off');
+  assert.equal(icmsOf(off,0).purchaseScope,scope);
+  assert.equal(icmsOf(off,0).origin,scope==='local'?'not_applicable':'awaiting_accountant');
+  assert.equal(icmsOf(off,1).origin,'awaiting_accountant');
+ }
  // 2. Configuração: somente o Master, validação, vigência e histórico com autoria e data.
  const table={validFrom:today,internalRate:20,interstate:{SP:7,PR:7,ES:12,PA:12},exceptions:[{label:'Produto importado',rate:4}]};
  for(const u of [adm,dg,setor]){as(u);assert.equal((await post({action:'icms_settings',data:{enabled:true,table}})).status,403,u.role+' não configura ICMS')}

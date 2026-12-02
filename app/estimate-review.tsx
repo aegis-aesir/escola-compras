@@ -78,8 +78,10 @@ function EstimateFreightFill({request:r,estimate,busy,send,freightPercent}:{requ
 // tabela vigente) ou o valor com justificativa.
 function EstimateIcmsFill({request:r,estimate,busy,send,icms}:{request:Purchase;estimate:EstimateView;busy:boolean;send:(action:string,extra?:object)=>Promise<boolean>;icms?:IcmsPolicy}){
   if(r.form?.kind==='digital')return null;
-  if(!icms?.enabled)return <div aria-label="ICMS estimado por item"><h4>ICMS estimado</h4><p className="muted">Aguardando contador: o cálculo do ICMS (diferença de alíquota nas compras de outro estado) está desligado pelo Master. A linha de ICMS não impede o envio à Diretoria Geral.</p></div>;
-  const table=icms.table,lines=r.items.map((_,i)=>estimate.lines.find(l=>l.kind==='icms'&&l.itemIndex===i));
+  const lines=r.items.map((_,i)=>estimate.lines.find(l=>l.kind==='icms'&&l.itemIndex===i));
+  const scopeFields=r.items.map((item,i)=>item.subscription?null:<label key={i} className="field"><span>Compra prevista · {item.name}</span><select disabled={busy} value={lines[i]?.purchaseScope||(lines[i]?.originStateSource==='manual'?(lines[i]?.originState==='AM'?'local':'outside'):'')} onChange={e=>void send('estimate_icms',{entries:[{itemIndex:i,purchaseScope:e.target.value}]})}><option value="" disabled>Selecione a origem</option><option value="local">Local · Manaus ou outra cidade do AM</option><option value="outside">Fora do Amazonas</option></select></label>);
+  if(!icms?.enabled)return <div aria-label="ICMS estimado por item"><h4>Origem da compra e ICMS estimado</h4>{scopeFields}{lines.some(l=>l?.origin!=='not_applicable')&&<p className="muted">Aguardando contador: o cálculo do ICMS para compras de outro estado está desligado.</p>}</div>;
+  const table=icms.table;
   const recalc=r.items.some((item,i)=>{const l=lines[i];return !item.subscription&&(!l||l.origin==='awaiting_accountant'||l.origin==='pending'||!!table&&l.icmsTableFrom!==undefined&&l.icmsTableFrom!==table.validFrom&&!(l.origin==='manual'&&l.icmsRate===undefined))});
   const forms=(i:number,l?:EstimateLine)=><>
     <form className="decision-box" onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const exception=String(f.get('icmsException'+i)||'');await send('estimate_icms',{entries:[{itemIndex:i,uf:String(f.get('icmsUf'+i)||''),...(exception?{exception}:{})}]})}}>
@@ -90,7 +92,7 @@ function EstimateIcmsFill({request:r,estimate,busy,send,icms}:{request:Purchase;
       <label className="field"><span>ICMS estimado do item (R$)</span><input name={'icms'+i} required type="number" min="0" step="0.01" defaultValue={l?.origin==='manual'&&l.icmsRate===undefined?l.value??undefined:undefined}/></label>
       <label className="field"><span>Fonte ou justificativa do ICMS</span><input name={'icmsSource'+i} required minLength={2} defaultValue={l?.origin==='manual'&&l.icmsRate===undefined?l.sourceName:undefined}/></label>
       <button className="button primary" disabled={busy}>Salvar ICMS deste item</button></form></details></>;
-  return <div aria-label="ICMS estimado por item"><h4>ICMS estimado</h4><p className="muted">Diferença de alíquota (DIFAL) nas compras de outro estado: alíquota interna do AM menos a interestadual da UF de origem, sobre produto + frete do item. Loja do Amazonas: não se aplica. Referência de custo, não apuração fiscal. {table?'Tabela do Master: '+icmsTableLabel(table)+'.':'Tabela de ICMS vigente ainda não cadastrada pelo Master.'}</p>
+  return <div aria-label="ICMS estimado por item"><h4>ICMS estimado</h4>{scopeFields}<p className="muted">Diferença de alíquota (DIFAL) nas compras de outro estado: alíquota interna do AM menos a interestadual da UF de origem, sobre produto + frete do item. Loja do Amazonas: não se aplica. Referência de custo, não apuração fiscal. {table?'Tabela do Master: '+icmsTableLabel(table)+'.':'Tabela de ICMS vigente ainda não cadastrada pelo Master.'}</p>
     {recalc&&table&&<div className="actions"><button type="button" className="button secondary" disabled={busy} onClick={()=>void send('estimate_icms_table')}>Calcular ICMS pela tabela vigente</button></div>}
     {r.items.map((item,i)=>{const l=lines[i];
       if(item.subscription||!l||l.origin==='awaiting_accountant'||l.origin==='accepted')return null;

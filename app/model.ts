@@ -31,6 +31,7 @@ export const estimateFreightItemsSchema=z.array(z.object({itemIndex:z.number().i
 // ICMS na revisão (ticket 08): UF de origem do item (o Site aplica a tabela vigente, com
 // exceção opcional) ou valor manual com justificativa.
 export const estimateIcmsItemsSchema=z.array(z.union([
+  z.object({itemIndex:z.number().int().min(0).max(49),purchaseScope:z.enum(['local','outside'])}),
   z.object({itemIndex:z.number().int().min(0).max(49),uf:z.string().regex(/^[A-Z]{2}$/,'Informe a UF de origem.'),exception:z.string().trim().max(80).optional()}),
   z.object({itemIndex:z.number().int().min(0).max(49),value:z.number().nonnegative().max(1000000),sourceName:z.string().trim().min(2,'Informe a fonte ou a justificativa do ICMS.').max(150)}),
 ])).min(1).max(50).refine(e=>new Set(e.map(x=>x.itemIndex)).size===e.length,'Informe cada item uma única vez.');
