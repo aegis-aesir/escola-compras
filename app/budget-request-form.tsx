@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { money, type Item, type Purchase, type Snapshot } from './model';
 import { requestSections, type FieldDef, type FieldSection } from './budget-fields';
@@ -116,6 +116,18 @@ export default function BudgetRequestForm({data,busy,error,onSave,request,draft,
  const steps=[...initialQuestions,...itemQuestions.map(()=>undefined),undefined,...questionsFor(sectorChecks)];
  const itemStep=initialQuestions.length+prompts.length, referenceStep=steps.length+prompts.length, attachmentStep=referenceStep+1, reviewStep=attachmentStep+1;
  const reviewing=!guided||step===Infinity||step>=reviewStep;
+ const reviewHeading=useRef<HTMLHeadingElement>(null);
+ useLayoutEffect(()=>{
+  if(!guided||!reviewing)return;
+  const heading=reviewHeading.current;
+  if(!heading)return;
+  heading.focus({preventScroll:true});
+  const frame=requestAnimationFrame(()=>{
+   heading.scrollIntoView({block:'nearest',behavior:'instant'});
+   heading.closest('form')?.scrollTo({top:0,behavior:'instant'});
+  });
+  return ()=>cancelAnimationFrame(frame);
+ },[guided,reviewing]);
  const itemQuestion=itemQuestions[step-itemStep];
  const itemSummary=step===itemStep+itemQuestions.length;
  const showItemField=(field:string)=>reviewing||itemQuestion?.field===field;
@@ -129,7 +141,7 @@ export default function BudgetRequestForm({data,busy,error,onSave,request,draft,
   if(form.reportValidity())setStep(current=>current+1>=reviewStep?Infinity:current+1);
  }
  return <form className="modal-body budget-form" onSubmit={e=>{e.preventDefault();if(!reviewing){advance(e.currentTarget);return}setLocalError('');if(!accepted){setLocalError('Leia e aceite a declaração antes de enviar.');return}const f=new FormData(e.currentTarget),allowed=new Set(requestSections(kind,2).flatMap(section=>section.fields.map(field=>field.key)));if(request)allowed.add('correctionResponse');const submittedFields=Object.fromEntries(Object.entries(fields).filter(([key])=>allowed.has(key)));onSave({title:String(f.get('title')??''),department:String(f.get('department')??''),priority:String(fields.requestPriority??request?.priority??''),neededBy:String(f.get('neededBy')??''),reason:String(f.get('reason')??''),items:items.map(item=>{const submitted={...item};if(kind!=='digital')delete submitted.subscription;return submitted}),form:{version:2,kind,fields:submittedFields,references:references.map(ref=>({...ref,validUntil:ref.validUntil||undefined})),accepted}})}}>
- {guided&&<header className="note" aria-live="polite"><small>Assistente de solicitação · {budgetKindLabels[kind]} · {reviewing?reviewStep+1:step+1} de {reviewStep+1}</small><h3>{reviewing?'Revise a solicitação antes de enviar.':question?.checks.length?question.section:prompt}{!reviewing&&(optionalItem||step===3||step===referenceStep||step===attachmentStep)&&' (opcional)'}</h3>{!reviewing&&step===0&&basic.title&&<button type="button" className="button secondary" onClick={()=>setStep(Infinity)}>Revisar rascunho completo</button>}</header>}
+ {guided&&<header className="note" aria-live="polite"><small>Assistente de solicitação · {budgetKindLabels[kind]} · {reviewing?reviewStep+1:step+1} de {reviewStep+1}</small><h3 ref={reviewHeading} tabIndex={-1}>{reviewing?'Revise a solicitação antes de enviar.':question?.checks.length?question.section:prompt}{!reviewing&&(optionalItem||step===3||step===referenceStep||step===attachmentStep)&&' (opcional)'}</h3>{!reviewing&&step===0&&basic.title&&<button type="button" className="button secondary" onClick={()=>setStep(Infinity)}>Revisar rascunho completo</button>}</header>}
  {(reviewing||step===0)&&<><div className="note">Informe a necessidade do setor. Referências e anexos são opcionais. {resubmission?'A competência da nova rodada será o mês da reapresentação, no horário de Manaus. O protocolo e as rodadas anteriores serão preservados.':'O mês de referência será o mês do primeiro envio, no horário de Manaus; a autoria, a data e o número do pedido serão registrados pelo sistema.'}</div>
  {request?.returnForCorrection&&<div className="note"><b>Complementação solicitada:</b> {request.returnForCorrection.reason}<br/>Prazo: {request.returnForCorrection.due?.split('-').reverse().join('/')||'Não informado'}</div>}
  <BudgetField label="Modelo de solicitação"><select value={kind} disabled={!!request} onChange={e=>changeKind(e.target.value as BudgetKind)}>{Object.entries(budgetKindLabels).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></BudgetField>
