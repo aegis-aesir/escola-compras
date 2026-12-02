@@ -767,3 +767,6 @@ Branch codex/compras, commit 89b2847. Consultas por loja e item, fila local apó
 
 ## Faixa de preços da solicitação
 Branch codex/compras, commit b763e60. Ponte e Site aceitam múltiplas evidências com compatibilidade anterior. Mediana por item e faixa no cartão; teste integrado de ofertas, tipos, workflow, frete, ICMS e revisão aprovados. Sem migração.
+
+## Acionamento de dispensers
+Branch codex/compras, commit c9fb065. Pesquisa e validação distinguem modelo básico de automático; oferta incompatível isolada gera pendência. Teste integrado e tipos aprovados. Sem migração.
