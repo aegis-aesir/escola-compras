@@ -761,3 +761,6 @@ Branch codex/compras, commit df0b60f. Etapa opcional persistida com o rascunho, 
 
 ## Detalhe pela aba Estimativa
 Branch codex/compras, commit 6a3050c. Abre e posiciona Estimativas com a conferência recolhida. Tipos e workflow aprovados. Sem migração.
+
+## Pesquisa de dispensers em Manaus
+Branch codex/compras, commit 89b2847. Consultas por loja e item, fila local após aprovação. Tipos e testes de fornecedores validados. Sem migração.
