@@ -764,3 +764,6 @@ Branch codex/compras, commit 6a3050c. Abre e posiciona Estimativas com a confer�
 
 ## Pesquisa de dispensers em Manaus
 Branch codex/compras, commit 89b2847. Consultas por loja e item, fila local após aprovação. Tipos e testes de fornecedores validados. Sem migração.
+
+## Faixa de preços da solicitação
+Branch codex/compras, commit b763e60. Ponte e Site aceitam múltiplas evidências com compatibilidade anterior. Mediana por item e faixa no cartão; teste integrado de ofertas, tipos, workflow, frete, ICMS e revisão aprovados. Sem migração.
