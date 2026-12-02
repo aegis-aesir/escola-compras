@@ -109,31 +109,49 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
       browserResearch={state:browsing.state,detail:browsing.detail,profile:'compras',checkedAt:new Date().toISOString()};
     }
     let webSources=[];
-    let queirozNote='';
+    const storeNotes=[];
+    const hygieneSearch=job.type==='estimate_search'&&job.marketSearch?.includes('Lojas Queiroz');
     try {
       const response=await invokeJob({tool:'web_search',args:{query:job.query,count:5},idempotencyKey:job.id});
       webSources=searchSources(response);
-    }catch{if(!browserResearch)throw new Error('Pesquisa indisponível.');}
+    }catch{if(!browserResearch&&!hygieneSearch)throw new Error('Pesquisa indisponível.');}
     // Mercado Livre must use its authenticated browser when this mode is enabled.
     if(config.browserResearch)webSources=webSources.filter(s=>!/(^|\.)mercadolivre\.com(?:\.br)?$/.test(new URL(s.url).hostname));
     if(job.type==='estimate_search')webSources=prioritizeKnownStores(webSources,config.knownStores);
     if(job.marketSearch&&job.type==='estimate_search'){
-      try{
-        const local=await invokeJob({tool:'web_search',args:{query:job.marketSearch,count:3},idempotencyKey:job.id+':local'});
-        webSources=[...searchSources(local).slice(0,2),...webSources];
-      }catch{/* Continue with available sources. */}
-      if(job.marketSearch.includes('Lojas Queiroz')){
+      if(hygieneSearch){
         const itemName=job.researchCriteria?.searchName||job.item.name;
-        let candidate;
-        try{
-          const found=await invokeJob({tool:'web_search',args:{query:'site:lojasqueiroz.com.br '+itemName,count:5},idempotencyKey:job.id+':queiroz'});
-          candidate=searchSources(found).find(s=>{const u=new URL(s.url);return /^(www\.)?lojasqueiroz\.com\.br$/.test(u.hostname)&&/\/p\/?$/.test(u.pathname)});
-          queirozNote='Lojas Queiroz: busca realizada; nenhuma página de produto localizada.';
-        }catch{queirozNote='Lojas Queiroz: falha na busca do catálogo.'}
-        if(/papel.*toalha/i.test(itemName)&&/rolo|bobina/i.test(itemName)){
-          candidate={title:'Lojas Queiroz · Dispenser Benefit para papel-toalha em rolo',url:'https://www.lojasqueiroz.com.br/dispenser-para-papel-toalha-em-rolo-com-alavanca-lateral-branco--benefit-004091/p',description:'Página do fabricante Benefit no catálogo da Queiroz; conferir preço e requisitos na página.'};
+        const stores=[
+          {name:'Lojas Queiroz',key:'queiroz',domain:'lojasqueiroz.com.br',product:u=>/\/p\/?$/.test(u.pathname)},
+          {name:'Cocil',key:'cocil',domain:'cocil.com.br',product:u=>u.pathname.split('/').filter(Boolean).length>=2||u.pathname.endsWith('prod.php')},
+          {name:'Mercado Livre',key:'mercadolivre',domain:'mercadolivre.com.br',product:u=>/MLB-?\d+/i.test(u.pathname)}
+        ];
+        const candidates=[];
+        for(const store of stores){
+          if(store.key==='mercadolivre'&&browserResearch){
+            storeNotes.push('Mercado Livre: '+browserResearch.detail);
+            continue;
+          }
+          let candidate,failed=false;
+          try{
+            const found=await invokeJob({tool:'web_search',args:{query:'site:'+store.domain+' '+itemName,count:5},idempotencyKey:job.id+':'+store.key});
+            candidate=searchSources(found).find(source=>{
+              const url=new URL(source.url);
+              return (url.hostname===store.domain||url.hostname.endsWith('.'+store.domain))&&store.product(url);
+            });
+          }catch{failed=true}
+          if(!candidate&&store.key==='queiroz'&&/papel.*toalha/i.test(itemName)&&/rolo|bobina/i.test(itemName)){
+            candidate={title:'Lojas Queiroz · Dispenser Benefit para papel-toalha em rolo',url:'https://www.lojasqueiroz.com.br/dispenser-para-papel-toalha-em-rolo-com-alavanca-lateral-branco--benefit-004091/p',description:'Conferir preço e requisitos na página.'};
+          }
+          if(candidate)candidates.push(candidate);
+          storeNotes.push(store.name+': '+(candidate?'página localizada para conferência.':failed?'falha na busca.':'nenhuma página de produto localizada.'));
         }
-        if(candidate){webSources.unshift(candidate);queirozNote='Lojas Queiroz: página do catálogo localizada; preço sujeito à validação.'}
+        webSources=[...candidates,...webSources.filter(s=>!/casa[\s+_-]*(?:das[\s+_-]*)?correias/i.test([s.title,s.url,s.description].join(' ')))];
+      }else{
+        try{
+          const local=await invokeJob({tool:'web_search',args:{query:job.marketSearch,count:3},idempotencyKey:job.id+':local'});
+          webSources=[...searchSources(local).slice(0,2),...webSources];
+        }catch{/* Continue with available sources. */}
       }
       const seen=new Set(browserSources.map(s=>s.url));
       webSources=webSources.filter(s=>!seen.has(s.url)&&seen.add(s.url)).slice(0,Math.max(0,5-browserSources.length));
@@ -148,7 +166,7 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
         }catch{return null;}
       }));
       const available=[...browserPages,...pages.filter(Boolean)];
-      if(!available.length)return {...result,outcome:'success',sources,browserResearch,analysisReason:[queirozNote,browserResearch?.detail||'Não foi possível ler as páginas dos produtos.'].filter(Boolean).join(' ')};
+      if(!available.length)return {...result,outcome:'success',sources,browserResearch,analysisReason:[...storeNotes,browserResearch?.detail||'Não foi possível ler as páginas dos produtos.'].filter(Boolean).join(' ')};
       if(job.marketSearch){
         const results=await Promise.allSettled(available.map(async(page,index)=>{
           const analysis=await analyzeJob({...job,id:job.id+':offer:'+index},[page]);
@@ -157,7 +175,7 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
         }));
         const offers=results.flatMap(r=>r.status==='fulfilled'&&r.value?[r.value]:[]);
         if(!offers.length&&results.every(r=>r.status==='rejected'))throw new Error('Análise indisponível');
-        return {...result,outcome:'success',sources,browserResearch,offers,analysisReason:['Pesquisa de preços por oferta concluída.',queirozNote].filter(Boolean).join(' ')};
+        return {...result,outcome:'success',sources,browserResearch,offers,analysisReason:['Pesquisa de preços por oferta concluída.',...storeNotes].filter(Boolean).join(' ')};
       }
       const analysis=await analyzeJob(job,available);
       const selected=available.find(p=>p.url===analysis.sourceUrl);
