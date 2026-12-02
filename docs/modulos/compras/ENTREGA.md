@@ -746,3 +746,6 @@ Branch codex/compras, commit 739e862. Perguntas individuais, indicação dos opc
 
 ## Identificação de campos opcionais
 Branch codex/compras, commit 933da49. Rótulos no assistente e na revisão dos três modelos seguem a obrigatoriedade condicional. Tipos e 18 testes de orçamento aprovados. Sem migração.
+
+## Verificações agrupadas
+Branch codex/compras, commit 96070fd. Checkboxes consecutivos por seção. Tipos, orçamento e workflow validados. Sem migração.
