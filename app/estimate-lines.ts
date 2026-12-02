@@ -12,6 +12,7 @@ export type EstimateLineKind='product'|'freight'|'icms';
 export type EstimateOrigin='automatic'|'to_check'|'accepted'|'manual'|'not_applicable'|'awaiting_accountant'|'pending';
 export type EstimateLine={
   kind:EstimateLineKind;
+  marketOffers?:import('./estimate-market').MarketOffer[];
   // Linha da solicitação inteira quando ausente (frete único dos registros antigos).
   itemIndex?:number;
   // Produto: preço unitário. Frete e ICMS: valor da linha. null quando ainda sem valor.

@@ -26,6 +26,7 @@ export async function callSite(config,body,fetcher=fetch) {
   const raw=JSON.stringify(body),timestamp=String(Date.now());
   const headers={'Content-Type':'application/json','X-Estrelas-Timestamp':timestamp,'X-Estrelas-Signature':'sha256='+createHmac('sha256',config.secret).update(timestamp+'.'+raw).digest('hex')};
   if(body.op==='inbox'&&body.message?.protocol==='selected-message-v1')headers['X-Estrelas-Inbox-Protocol']='selected-message-v1';
+  if(body.op==='result'&&body.result?.offers)headers['X-Estrelas-Market-Protocol']='offers-v1';
   if(config.serviceToken)headers['OAI-Sites-Authorization']='Bearer '+config.serviceToken;
   const r=await fetcher(config.site+'/api/integrations/bridge',{method:'POST',headers,body:raw,redirect:'error',signal:AbortSignal.timeout(20000)});
   if(!r.ok){const error=new Error(`Site recusou a operação (${r.status}).`);error.status=r.status;throw error}
@@ -115,9 +116,17 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
     // Mercado Livre must use its authenticated browser when this mode is enabled.
     if(config.browserResearch)webSources=webSources.filter(s=>!/(^|\.)mercadolivre\.com(?:\.br)?$/.test(new URL(s.url).hostname));
     if(job.type==='estimate_search')webSources=prioritizeKnownStores(webSources,config.knownStores);
+    if(job.marketSearch&&job.type==='estimate_search'){
+      try{
+        const local=await invokeJob({tool:'web_search',args:{query:job.marketSearch,count:3},idempotencyKey:job.id+':local'});
+        webSources=[...searchSources(local).slice(0,2),...webSources];
+      }catch{/* Continue with available sources. */}
+      const seen=new Set(browserSources.map(s=>s.url));
+      webSources=webSources.filter(s=>!seen.has(s.url)&&seen.add(s.url)).slice(0,Math.max(0,5-browserSources.length));
+    }
     const sources=[...browserSources,...webSources].slice(0,5);
     if(job.type==='estimate_search'&&job.item) {
-      const pages=await Promise.all(webSources.slice(0,Math.max(0,3-browserPages.length)).map(async source=>{
+      const pages=await Promise.all(webSources.slice(0,Math.max(0,(job.marketSearch?5:3)-browserPages.length)).map(async source=>{
         try {
           const page=structured(await invokeJob({tool:'web_fetch',args:{url:source.url,extractMode:'text',maxChars:12000}}));
           if(page.error||typeof page.text!=='string'||typeof page.title!=='string')return null;
@@ -126,6 +135,16 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
       }));
       const available=[...browserPages,...pages.filter(Boolean)];
       if(!available.length)return {...result,outcome:'success',sources,browserResearch,analysisReason:browserResearch?.detail||'Não foi possível ler as páginas dos produtos.'};
+      if(job.marketSearch){
+        const results=await Promise.allSettled(available.map(async(page,index)=>{
+          const analysis=await analyzeJob({...job,id:job.id+':offer:'+index},[page]);
+          const evidence={...page,analysis};
+          return classifyEvidence(job.item,evidence).outcome==='pending'?null:evidence;
+        }));
+        const offers=results.flatMap(r=>r.status==='fulfilled'&&r.value?[r.value]:[]);
+        if(!offers.length&&results.every(r=>r.status==='rejected'))throw new Error('Análise indisponível');
+        return {...result,outcome:'success',sources,browserResearch,offers,analysisReason:'Pesquisa de preços por oferta concluída.'};
+      }
       const analysis=await analyzeJob(job,available);
       const selected=available.find(p=>p.url===analysis.sourceUrl);
       const evidence=selected?{...selected,analysis}:undefined;

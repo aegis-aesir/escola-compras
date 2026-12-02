@@ -27,6 +27,22 @@ try {
  const version=saved.version;await api.completeJob(db,result,now);await api.tick(db,{},now);
  saved=(await api.rows(db,'request'))[0];assert.equal(saved.version,version,'no repeat transition');
  const oldEstimate=JSON.stringify(saved.estimate);
+ const marketRequest={...request,id:'market-prices'};
+ await db.prepare('INSERT INTO records VALUES (?,?,?,1)').bind(marketRequest.id,'request',JSON.stringify(marketRequest)).run();
+ await api.enqueueSearch(db,marketRequest,'test',now);
+ const marketJob=await api.claimJob(db,{},now,false);
+ const offers=[71.98,96.54,990,20].map((price,i)=>{
+   const url='https://store'+i+'.example/item',priceQuote='Preço R$ '+price.toFixed(2).replace('.',',');
+   return {url,title:source.title,text:[source.title,priceQuote,'Por unidade.',i<3?'Retirada em Manaus':''].join(' '),
+     analysis:{...analysis,sourceUrl:url,priceAmount:price,priceQuote}};
+ });
+ await api.completeJob(db,{jobId:marketJob.id,leaseToken:marketJob.leaseToken,outcome:'success',offers,
+   sources:offers.map(o=>({url:o.url,title:o.title,description:''})),analysisReason:'Pesquisa concluída'},now);
+ const market=(await api.rows(db,'request')).find(r=>r.id===marketRequest.id).estimate;
+ const product=market.lines.find(l=>l.kind==='product');
+ assert.equal(product.value,84.26);
+ assert.equal(market.total,421.30);
+ assert.deepEqual(product.marketOffers.filter(o=>!o.excluded).map(o=>o.price),[71.98,96.54]);
  const late={...request,id:'late',items:[{...item,name:'Assento sanitário Modelo Beta'}]};
  await db.prepare('INSERT INTO records VALUES (?,?,?,1)').bind(late.id,'request',JSON.stringify(late)).run();
  await api.tick(db,{},now);const lateJob=await api.claimJob(db,{},now,false);

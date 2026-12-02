@@ -15,7 +15,7 @@ export async function validSignature(raw:string,timestamp:string,signature:strin
 async function limitedBody(req:Request) {
   if(!req.body)return '';
   const reader=req.body.getReader();const parts:Uint8Array[]=[];let size=0;
-  const max=req.headers.get('x-estrelas-inbox-protocol')==='selected-message-v1'?7*1024*1024+64000:64000;
+  const max=req.headers.get('x-estrelas-inbox-protocol')==='selected-message-v1'?7*1024*1024+64000:req.headers.get('x-estrelas-market-protocol')==='offers-v1'?200000:64000;
   while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max){await reader.cancel();throw new FlowError('Corpo muito grande.',413)}parts.push(value)}
   const body=new Uint8Array(size);let offset=0;for(const part of parts){body.set(part,offset);offset+=part.length}
   return new TextDecoder('utf-8',{fatal:true}).decode(body);
@@ -30,7 +30,8 @@ export async function bridgeEndpoint(req:Request,env:IntegrationEnv) {
     if(!await validSignature(raw,req.headers.get('x-estrelas-timestamp')||'',req.headers.get('x-estrelas-signature')||'',env.INTEGRATION_SECRET,Date.parse(now)))return response({error:'Assinatura inválida ou expirada.'},401);
     let b:any;try{b=JSON.parse(raw)}catch{return response({error:'JSON inválido.'},400)}
     if(!b||typeof b!=='object'||Array.isArray(b))return response({error:'Operação inválida.'},400);
-    if(raw.length>64000&&(b.op!=='inbox'||b.message?.protocol!=='selected-message-v1'))return response({error:'Corpo muito grande.'},413);
+    const marketResult=b.op==='result'&&Array.isArray(b.result?.offers)&&raw.length<=200000;
+    if(raw.length>64000&&!marketResult&&(b.op!=='inbox'||b.message?.protocol!=='selected-message-v1'))return response({error:'Corpo muito grande.'},413);
     if(b.op==='contact_sync_poll')return response({job:await claimContactSync(env.DB,b.protocol,now)});
     if(b.op==='contact_sync_result')return response(await completeContactSync(env.DB,b,now));
     if(b.op==='monitor_heartbeat') {

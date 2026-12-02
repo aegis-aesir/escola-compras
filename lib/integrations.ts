@@ -1,3 +1,4 @@
+import {summarizeMarket,type MarketOffer} from '../app/estimate-market';
 import {classifyEvidence,classifyFreight} from '../integrations/openclaw/price-evidence.mjs';
 import {schoolFreightDestination} from '../app/school-destination';
 import { z } from 'zod';
@@ -313,8 +314,11 @@ function searchOutcomeLine(item:Item,itemIndex:number,j:IntegrationJob,now:strin
   if(evidence&&evidence.outcome!=='pending'){
     const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Manaus'}).format(new Date(j.researchedAt!));
     // Ticket 08: UF de origem da loja, quando a evidência a traz (ponte antiga: ausente).
+    if(j.market&&j.market.offers.filter(o=>!o.excluded).length>1){
+      return {kind:'product',itemIndex,value:j.market.value,marketOffers:j.market.offers,origin:'automatic',sourceName:'Mediana das ofertas comparáveis',researchedOn:day,author:'Sistema',at:now};
+    }
     const origin=researchOriginState(j.priceEvidence!);
-    return {kind:'product',itemIndex,value:evidence.unitPrice,origin:evidence.outcome==='verified'?'automatic':'to_check',...(evidence.outcome==='to_check'?{reason:evidence.reason}:{}),sourceUrl:j.priceEvidence!.url,sourceName:j.priceEvidence!.title.slice(0,150),researchedOn:day,...(origin?{originState:origin.uf,originStateVerified:origin.verified}:{}),author:'Sistema',at:now};
+    return {kind:'product',itemIndex,marketOffers:j.market?.offers,value:evidence.unitPrice,origin:evidence.outcome==='verified'?'automatic':'to_check',...(evidence.outcome==='to_check'?{reason:evidence.reason}:{}),sourceUrl:j.priceEvidence!.url,sourceName:j.priceEvidence!.title.slice(0,150),researchedOn:day,...(origin?{originState:origin.uf,originStateVerified:origin.verified}:{}),author:'Sistema',at:now};
   }
   return {kind:'product',itemIndex,value:null,origin:'pending',reason:(j.state==='failed'?j.error:j.analysisReason)||'Preço não comprovado pelas páginas pesquisadas.',author:'Sistema',at:now};
 }
@@ -447,7 +451,7 @@ export async function claimJob(db:D1Database,env:IntegrationEnv,now:string,canSe
     // Ticket 07: a pesquisa de estimativa leva o CEP comercial da escola e a quantidade pedida
     // para a simulação do frete. Não é gravado na tarefa; ponte antiga ignora o campo.
     const freightSimulation=j.type==='estimate_search'&&j.item&&!j.item.subscription&&r.form?.kind!=='digital'?{...schoolFreightDestination,quantity:j.item.quantity}:undefined;
-    if(await update(db,j,next,j.requestId,'Ponte OpenClaw',test?'Teste único autorizado por tarefa, versão, destino e prazo; modelo revisado com histórico':'Processamento da integração iniciado',now,guards,j.manualSelection||test?r.id:j.id)){trace('claimed');return {...next,version:j.version+1,...(freightSimulation?{freightSimulation}:{})};}
+    if(await update(db,j,next,j.requestId,'Ponte OpenClaw',test?'Teste único autorizado por tarefa, versão, destino e prazo; modelo revisado com histórico':'Processamento da integração iniciado',now,guards,j.manualSelection||test?r.id:j.id)){trace('claimed');return {...next,version:j.version+1,...(freightSimulation&&j.item?{marketSearch:[j.researchCriteria?.searchName||j.item.name,'preço loja Manaus',...(isHygieneDispenser(j.item.name)?['('+hygieneStores.map(name=>'"'+name+'"').join(' OR ')+')']:[])].join(' ')}:{}),...(freightSimulation?{freightSimulation}:{})};}
     trace('cas_not_matched');
   }
   return null;
@@ -456,7 +460,8 @@ const sourceSchema=z.object({title:z.string().trim().min(1).max(300),url:z.strin
 // Ticket 07: frete da loja na evidência do item. Fora do formato, é descartado sem recusar o
 // resultado (o Site cai para o percentual); a regra classifyFreight decide o valor.
 const freightSchema=z.object({status:z.enum(['quoted','free','not_shown']),amount:z.number().nonnegative().max(1000000).optional(),quote:z.string().max(2000).optional(),cep:z.string().max(20).optional(),quantity:z.number().int().positive().max(100000).optional(),approximate:z.boolean().optional(),reason:z.string().max(2000).optional()}).optional().catch(undefined);
-const resultSchema=z.object({jobId:z.string().max(100),leaseToken:z.string().uuid(),outcome:z.enum(['success','error','uncertain']),sources:z.array(sourceSchema).max(5).optional(),browserResearch:z.object({state:z.enum(['ready','login_required','unverified','unavailable']),detail:z.string().max(600),profile:z.literal('compras'),checkedAt:z.string().datetime()}).optional(),priceEvidence:z.object({url:z.string().url().max(2000),title:z.string().max(300),text:z.string().max(12000),origin:z.enum(['public','authenticated_browser']).optional(),analysis:z.object({status:z.enum(['verified','to_check']),sourceUrl:z.string().url().max(2000),productName:z.string().max(300).optional(),productQuote:z.string().max(2000).optional(),priceAmount:z.number().positive().max(10000000),currency:z.literal('BRL'),priceType:z.literal('total'),priceQuote:z.string().max(2000).optional(),packageQuantity:z.number().optional(),unit:z.string().max(30).optional(),unitQuote:z.string().max(2000).optional(),itemMatches:z.boolean().optional(),unitMatches:z.boolean().optional(),reason:z.string().max(2000).optional(),freight:freightSchema,originState:z.string().max(2).optional().catch(undefined),originStateQuote:z.string().max(2000).optional().catch(undefined)})}).optional(),analysisReason:z.string().max(800).optional(),providerMessageId:z.string().min(1).max(300).optional(),sentAt:z.string().datetime().optional()});
+const evidenceSchema=z.object({url:z.string().url().max(2000),title:z.string().max(300),text:z.string().max(12000),origin:z.enum(['public','authenticated_browser']).optional(),analysis:z.object({status:z.enum(['verified','to_check']),sourceUrl:z.string().url().max(2000),productName:z.string().max(300).optional(),productQuote:z.string().max(2000).optional(),priceAmount:z.number().positive().max(10000000),currency:z.literal('BRL'),priceType:z.literal('total'),priceQuote:z.string().max(2000).optional(),packageQuantity:z.number().optional(),unit:z.string().max(30).optional(),unitQuote:z.string().max(2000).optional(),itemMatches:z.boolean().optional(),unitMatches:z.boolean().optional(),reason:z.string().max(2000).optional(),freight:freightSchema,originState:z.string().max(2).optional().catch(undefined),originStateQuote:z.string().max(2000).optional().catch(undefined)})});
+const resultSchema=z.object({jobId:z.string().max(100),leaseToken:z.string().uuid(),outcome:z.enum(['success','error','uncertain']),sources:z.array(sourceSchema).max(5).optional(),browserResearch:z.object({state:z.enum(['ready','login_required','unverified','unavailable']),detail:z.string().max(600),profile:z.literal('compras'),checkedAt:z.string().datetime()}).optional(),priceEvidence:evidenceSchema.optional(),offers:z.array(evidenceSchema).max(5).optional(),analysisReason:z.string().max(800).optional(),providerMessageId:z.string().min(1).max(300).optional(),sentAt:z.string().datetime().optional()});
 export async function completeJob(db:D1Database,input:unknown,now:string) {
   const b=resultSchema.parse(input),j=await row<IntegrationJob>(db,b.jobId,jobKind);
   if(!j||j.leaseToken!==b.leaseToken)throw new FlowError('Processamento expirado ou não reconhecido.',409);
@@ -468,6 +473,18 @@ export async function completeJob(db:D1Database,input:unknown,now:string) {
     else next={...next,state:'uncertain',error:'Envio sem confirmação confiável. Conferir no OpenClaw antes de novo contato.'};
   } else if(b.outcome==='success'&&b.sources) {
     next={...next,state:'review',sources:b.sources,researchedAt:now,error:undefined,priceEvidence:undefined,analysisReason:b.analysisReason,browserResearch:b.browserResearch};
+    next.market=undefined;
+    if(j.type==='estimate_search'&&j.item&&b.offers){
+      const valid=b.offers.filter(e=>b.sources!.some(s=>s.url===e.url));
+      const offers:MarketOffer[]=[];
+      for(const e of valid){
+        const checked=classifyEvidence(j.item,e);
+        if(checked.outcome==='verified')offers.push({url:e.url,title:e.title,price:checked.unitPrice,local:/(?:loja|retirada|endereço) (?:física )?(?:em |na loja de )?Manaus\b/i.test(e.text)});
+      }
+      next.market=summarizeMarket(offers);
+      const representative=next.market?.offers.find(o=>!o.excluded);
+      next.priceEvidence=representative?valid.find(e=>e.url===representative.url):valid.find(e=>classifyEvidence(j.item!,e).outcome==='to_check');
+    }
     if(j.type==='estimate_search'&&j.item&&b.priceEvidence&&b.sources.some(s=>s.url===b.priceEvidence!.url)&&classifyEvidence(j.item,b.priceEvidence).outcome!=='pending')next.priceEvidence=b.priceEvidence;
   } else {
     next={...next,state:j.attempts>=maxAttempts?'failed':'queued',nextAttemptAt:addMs(now,60000*2**j.attempts),error:'Pesquisa indisponível ou resposta incompatível. Confira a configuração do OpenClaw.'};
