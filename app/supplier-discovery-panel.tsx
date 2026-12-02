@@ -2,7 +2,7 @@
 import { useId } from 'react';
 import {Search, Store, Tags} from 'lucide-react';
 import type { Purchase, Snapshot } from './model';
-import { categoryKey, categoryOptions, matchingSuppliers, requestSupplierCategories, supplierCategoryForItem, supplierSearchTerms } from './supplier-discovery';
+import { hygieneStores, isHygieneDispenser, categoryKey, categoryOptions, matchingSuppliers, requestSupplierCategories, supplierCategoryForItem, supplierSearchTerms } from './supplier-discovery';
 import { jobLabels } from './integration-model';
 import { isGoogleMapsUrl } from '../integrations/openclaw/search-utils.mjs';
 
@@ -19,6 +19,7 @@ export default function SupplierDiscoveryPanel({request:r,data,busy,onSave}:Prop
   return <section className="integration-research">
     <h3>Fornecedores por categoria</h3>
     <p className="muted">O sistema considera o item e o segmento comercial: material de manutenção procura lojas; instalação e mão de obra procuram prestadores. Primeiro consulta o cadastro interno; sem fornecedor adequado, pesquisa na internet, priorizando o Google Maps em Manaus.</p>
+    {scope==='local'&&r.items.some(item=>isHygieneDispenser(item.name))&&<div className="note"><strong>Pesquisar dispensers e acessórios de higiene em Manaus</strong>{r.items.filter(item=>isHygieneDispenser(item.name)).map((item,i)=><div key={i}><p>{item.name}</p>{[...hygieneStores,'Outras lojas de higiene profissional'].map(store=><p key={store}><a target="_blank" rel="noopener noreferrer" href={'https://www.google.com/search?q='+encodeURIComponent([item.name,store,'Manaus preço'].join(' '))}>{store} ↗</a></p>)}</div>)}</div>}
     {editable&&<details open={missing}><summary><Tags size={16}/>{missing?'Definir categorias dos itens':'Conferir ou ajustar categorias'}</summary>
       <form key={JSON.stringify(r.items.map(i=>i.category))} onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);await onSave({action:'supplier_categories',id:r.id,version:r.version,categories:r.items.map((_,i)=>f.get('category'+i))})}}>
         <datalist id={listId}>{categoryOptions(data.suppliers).map(c=><option key={c} value={c}/>)}</datalist>
@@ -30,13 +31,13 @@ export default function SupplierDiscoveryPanel({request:r,data,busy,onSave}:Prop
     {!active?<p className="note">A busca de fornecedores é iniciada após a aprovação da necessidade. Fornecedores nacionais entram na etapa nacional.</p>:<>
       {categories.map(({category})=>{const matches=matchingSuppliers(data.suppliers,category,scope);return <div className="source-row" key={categoryKey(category)}>
         <strong>{category} · {scope==='local'?'Manaus':'Nacional'}</strong>
-        {matches.length?<><p>{matches.length} fornecedor(es) no cadastro interno com segmento compatível. A busca externa não é necessária para este segmento.</p>{matches.map(s=><p key={s.id}><b>{s.name}</b> · {s.phone}</p>)}</>:<p>Nenhum fornecedor cadastrado nesta categoria e abrangência. A ponte buscará fontes na internet.</p>}
+        {matches.length?<><p>{matches.length} fornecedor(es) no cadastro interno com segmento compatível.</p>{matches.map(s=><p key={s.id}><b>{s.name}</b> · {s.phone}</p>)}</>:<p>Nenhum fornecedor cadastrado nesta categoria e abrangência. A ponte buscará fontes na internet.</p>}
         {scope==='local'&&<a href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(supplierSearchTerms(r,category)+' Manaus AM')} target="_blank" rel="noopener noreferrer">Abrir busca no Google Maps ↗</a>}
       </div>})}
       {!!categories.length&&<button className="button secondary" disabled={busy} onClick={()=>onSave({action:'research',id:r.id,version:r.version})}>Consultar cadastro e buscar categorias sem fornecedor</button>}
       <p className="muted">Um link para abrir a busca no Maps não é um fornecedor encontrado. As fontes retornadas aparecem abaixo; confira localização e atendimento aos itens.</p>
     </>}
-    {jobs.map(job=><details className="source-row" key={job.id} open={job.state==='review'}><summary><Search size={16}/>{job.category||'Pesquisa anterior'} · {job.type==='local_supplier_search'?'Manaus':'Nacional'} · {jobLabels[job.state]}</summary>
+    {jobs.map(job=><details className="source-row" key={job.id} open={job.state==='review'}><summary><Search size={16}/>{job.supplierName||job.category||'Pesquisa anterior'} · {job.type==='local_supplier_search'?'Manaus':'Nacional'} · {jobLabels[job.state]}</summary>
       <small>{job.researchedAt?'Pesquisado em '+date(job.researchedAt):'Solicitado em '+date(job.createdAt)}</small>
       {job.error&&<p className="note">{job.error}</p>}
       {job.state==='failed'&&active&&<button className="text-button" disabled={busy} onClick={()=>onSave({action:'retry_integration',id:job.id,version:job.version})}>Tentar busca novamente</button>}

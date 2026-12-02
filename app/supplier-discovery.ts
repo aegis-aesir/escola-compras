@@ -8,6 +8,11 @@ const isMaintenanceCategory=(category:string)=>maintenanceServices.has(category)
 const serviceName=/\b(servicos?|manutencao|instalacao|consertos?|reparos?|mao de obra|assistencia tecnica)\b/;
 const retailName=/\b(home\s*center|materia(?:is|l) (?:de |para )?(?:construcao|manutencao|hidraulicos?|eletricos?)|utilidades|ferragens)\b/;
 const commerceName=/\b(lojas?|comercio|comercial|distribuidora|home\s*center|materia(?:is|l) (?:de )?construcao)\b/;
+export const hygieneStores=['Casa das Correias','Lojas Queiroz','Cocil'];
+export function isHygieneDispenser(name:string){
+  const normalized=categoryKey(name);
+  return !/^(?:instalacao|conserto|manutencao|servico|reparo)\b/.test(normalized)&&/^(?:dispenser(?:s|es)?|dispensador(?:es)?|saboneteiras?|papeleiras?|porta[ -](?:papel|sabonete)|suporte (?:de|para) (?:papel|alcool|sabonete))\b/.test(normalized);
+}
 function suppliesMaintenanceMaterials(supplier:Supplier){
   const name=categoryKey(supplier.name||''),categories=supplier.category.split(/[,;]/).map(categoryKey).filter(Boolean);
   if(categories.some(category=>(materialSegments.has(category)&&category!=='hidraulica')||category==='utilidades'||category==='utilidades domesticas'))return true;
@@ -23,6 +28,7 @@ export function supplierCategoryForItem(item:Pick<Item,'name'|'category'>):strin
   if(!category)return undefined;
   if(!isMaintenanceCategory(category)&&!materialSegments.has(category))return item.category!.trim();
   if(/^servicos? de manutencao\b/.test(category))return 'Serviços de manutenção';
+  if(isMaintenanceCategory(category)&&isHygieneDispenser(item.name))return 'Limpeza';
   if(materialSegments.has(category)&&category!=='hidraulica')return 'Materiais de construção';
   const name=categoryKey(item.name);
   if(/^(servicos?\b|mao de obra\b|instalacao\b|conserto\b|troca\b|reparos? de\b|manutencao\b|revisao\b|limpeza de\b|pintura\b|contratacao\b)/.test(name))return 'Serviços de manutenção';
@@ -64,6 +70,7 @@ export function supplierSearchTerms(request:Pick<Purchase,'items'>,category:stri
   const key=categoryKey(category),items=request.items.filter(item=>categoryKey(supplierCategoryForItem(item)||'')===key).slice(0,3).map(item=>item.name).join('; ');
   if(key==='materiais de construcao')return `venda de materiais de construção lojas hidráulica ferragens homecenter utilidades para ${items} -serviços -instalação -mão-de-obra`;
   if(key==='servicos de manutencao')return `prestadores de serviços de manutenção instalação conserto para ${items}`;
+  if(request.items.some(item=>categoryKey(supplierCategoryForItem(item)||'')===key&&isHygieneDispenser(item.name)))return category+' lojas de higiene profissional dispensers saboneteiras e papeleiras';
   return category;
 }
 export function requestCategories(request:Pick<Purchase,'items'>) {

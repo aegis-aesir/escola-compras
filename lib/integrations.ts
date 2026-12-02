@@ -5,7 +5,7 @@ import { type Purchase, type Item, type Supplier, type Settings, quotationMessag
 import {estimateFromLines,freightPolicy,type EstimateLine} from '../app/estimate-lines';
 import {researchOriginState} from '../app/estimate-icms';
 import {estimateCriteriaSchema,savedItemCriteria,itemResearchTarget,isCurrentEstimateJob} from '../app/estimate-criteria';
-import { categoryKey, compatibleQuotationSuppliers, matchingSuppliers, requestSupplierCategories, supplierSearchTerms } from '../app/supplier-discovery';
+import { hygieneStores, isHygieneDispenser, categoryKey, compatibleQuotationSuppliers, matchingSuppliers, requestSupplierCategories, supplierSearchTerms, supplierCategoryForItem } from '../app/supplier-discovery';
 import { FlowError, localExpired, nextBusinessDay, transition } from '../app/workflow';
 import type { IntegrationJob, IntegrationSnapshot, InboxMessage } from '../app/integration-model';
 import {canCancelQuotationJob,hasAmbiguousQuotation} from '../app/integration-model';
@@ -138,14 +138,20 @@ export async function enqueueSupplierSearch(db:D1Database,r:Purchase,actor:strin
   const suppliers=await rows<Supplier>(db,'supplier');
   let created=0;
   for(const {category,itemIndex} of requestSupplierCategories(r)) {
-    if(matchingSuppliers(suppliers,category,scope).length)continue;
-    const query=`${supplierSearchTerms(r,category)} fornecedores ${scope==='local'?'Manaus AM loja endereço telefone':'Brasil entrega Manaus AM contato'}`;
-    const id='supplier-search:'+await digest(JSON.stringify([r.id,type,categoryKey(category)]));
-    const job:Omit<IntegrationJob,'version'>={id,requestId:r.id,type,category,itemIndex,query,state:'queued',createdAt:now,updatedAt:now,attempts:0,nextAttemptAt:now};
-    const existing=await row<IntegrationJob>(db,id,jobKind);
-    if(existing?.state==='cancelled') {
-      if(await update(db,existing,{...job,createdAt:existing.createdAt},r.id,actor,`Busca retomada sem fornecedor cadastrado: ${category}`,now))created++;
-    }else if(await insert(db,id,jobKind,job,r.id,actor,`Sem fornecedor ${scope==='local'?'local':'nacional'} cadastrado para ${category}; busca web enfileirada`,now))created++;
+    const matches=matchingSuppliers(suppliers,category,scope);
+    const targets:string[]=matches.length?[]:[''];
+    if(scope==='local'&&r.items.some(item=>isHygieneDispenser(item.name)&&categoryKey(supplierCategoryForItem(item)||'')===categoryKey(category))){
+      targets.push(...hygieneStores.filter(store=>!matches.some(s=>categoryKey(s.name)===categoryKey(store))));
+    }
+    for(const store of targets){
+      const query=store?store+' Manaus AM loja endereço telefone':`${supplierSearchTerms(r,category)} fornecedores ${scope==='local'?'Manaus AM loja endereço telefone':'Brasil entrega Manaus AM contato'}`;
+      const id='supplier-search:'+await digest(JSON.stringify([r.id,type,categoryKey(category),...(store?[store]:[])]));
+      const job:Omit<IntegrationJob,'version'>={id,requestId:r.id,type,category,itemIndex,query,...(store?{supplierName:store}:{}),state:'queued',createdAt:now,updatedAt:now,attempts:0,nextAttemptAt:now};
+      const existing=await row<IntegrationJob>(db,id,jobKind);
+      if(existing?.state==='cancelled') {
+        if(await update(db,existing,{...job,createdAt:existing.createdAt},r.id,actor,`Busca retomada sem fornecedor cadastrado: ${category}`,now))created++;
+      }else if(await insert(db,id,jobKind,job,r.id,actor,`Busca de fornecedor ${scope==='local'?'local':'nacional'} enfileirada: ${store||category}`,now))created++;
+    }
   }
   return created;
 }
@@ -416,7 +422,7 @@ export async function claimJob(db:D1Database,env:IntegrationEnv,now:string,canSe
     if(j.type==='whatsapp_quote'&&((testMode&&!test)||j.testSend)){trace('test_restriction');continue;}
     const r=await row<Purchase>(db,j.requestId,'request');
     if(r?.archived){trace('request_archived');continue;} // Preserve queued work and its idempotency; never dispatch archived requests.
-    const internalMatch=r&&eligible(r,j,suppliers)&&j.category&&['local_supplier_search','national_search'].includes(j.type)&&matchingSuppliers(suppliers,j.category,j.type==='local_supplier_search'?'local':'national').length>0;
+    const internalMatch=r&&eligible(r,j,suppliers)&&j.category&&['local_supplier_search','national_search'].includes(j.type)&&matchingSuppliers(suppliers,j.category,j.type==='local_supplier_search'?'local':'national').some(s=>!j.supplierName||categoryKey(s.name)===categoryKey(j.supplierName));
     if(!r||!eligible(r,j,suppliers,contacts)||internalMatch) {
       trace('ineligible');
       if(test)continue; // A failed scoped preflight never cancels the preserved test draft.
