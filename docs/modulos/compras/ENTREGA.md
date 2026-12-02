@@ -789,3 +789,5 @@ Branch codex/compras, commit ee311e5. Consulta ao domínio oficial e leitura da 
 Pesquisa de estimativa de dispensers · codex/compras 24820fc. Consultas individuais a Queiroz, Cocil e Mercado Livre. Oito testes passaram. Sem migração. Arquivos: integrations/openclaw/client.mjs e known-stores.test.mjs.
 
 Dispenser de papel-toalha · codex/compras b6b862b. Busca e evidência rejeitam papel higiênico e exigem identificação do dispenser. Testes de regressão e fluxo local. Sem migração.
+
+Identidade e equivalência na pesquisa Hermes · codex/compras d2d2f67. Contexto do produto na busca e comprovação por requisito na análise. CT104 verificado com páginas fictícias de motor 110/220 V e mouse de marca equivalente. Nove testes da ponte e fluxo aprovados. Sem migrações.
