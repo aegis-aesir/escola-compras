@@ -1,5 +1,5 @@
 const compact=value=>String(value||'').replace(/\s+/g,' ').trim();
-const pricesIn=text=>[...String(text||'').matchAll(/R\$\s*((?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{2})?)(?!\d|[.,]\d|\s+\d{2}\b)/g)].map(m=>Number(m[1].replace(/\./g,'').replace(',','.')));
+const pricesIn=text=>[...String(text||'').replace(/(\d)\s*,\s*(?=\d)/g,'$1,').matchAll(/R\$\s*((?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{2})?)(?!\d|[.,]\d|\s+\d{2}\b)/g)].map(m=>Number(m[1].replace(/\./g,'').replace(',','.')));
 const words=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[-_/]+/g,' ');
 const towel=/\b(?:papel\s+(?:de\s+)?toalhas?|toalhas?\s+(?:de\s+papel|(?:em\s+)?(?:bobina|rolo)|interfolhad[ao]s?))\b/;
 const tissue=/\b(?:papel\s+(?:higienic[oa]|sanitari[oa])|higienico\s+rolao)\b/;

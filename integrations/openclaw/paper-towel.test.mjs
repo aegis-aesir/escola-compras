@@ -19,7 +19,15 @@ test('aceita preço inteiro exibido no anúncio sem perder os centavos de outro 
  offer.analysis.priceAmount=336;
  offer.text=offer.text.replace('R$ 90,00','R$ 336');
  assert.equal(classifyEvidence(item,offer).outcome,'verified');
- for(const suffix of [',90',' 90','.90']){
+ for(const suffix of [',90',' 90','.90',' , 99']){
    assert.equal(classifyEvidence(item,{...offer,text:offer.text+suffix}).outcome,'pending');
  }
+});
+
+test('lê os centavos separados no cartão da loja',()=>{
+ const offer=page('Dispenser Toalheiro Papel Toalha Bobina Com Alavanca 300m');
+ offer.analysis.priceAmount=336.99;
+ offer.analysis.priceQuote='R$ 336 , 99';
+ offer.text=offer.text.replace('R$ 90,00',offer.analysis.priceQuote)+' · 12x R$ 32,97';
+ assert.equal(classifyEvidence(item,offer).unitPrice,336.99);
 });
