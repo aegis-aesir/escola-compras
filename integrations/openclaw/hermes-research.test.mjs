@@ -87,3 +87,22 @@ test('preço com requisito em aberto segue com a condição de pagamento fora da
   assert.equal(result.candidates[0].analysis.priceQuote,quote);
   assert.match(result.candidates[0].analysis.reason,/300 m/);
 });
+
+test('pesquisa por item transporta uma operação e recusa resultado de outra revisão', async () => {
+  const config = bridgeConfig({ ...baseEnv, ...on });
+  const request = { ...job, requestId: 'pedido', itemIndex: 1, researchCriteria: { revision: 'v2', allowSimilar: true }, estimateProtocol: 'hermes-item-v1' };
+  const page = { url, title: 'Papel A4', text, analysis, consultedAt: '2026-12-03T10:00:00Z' };
+  const run = async (_transport, body) => {
+    assert.equal(body.op, 'estimate_item');
+    assert.deepEqual(body.key, { requestId:'pedido', jobId:'fixture', itemIndex:1, revision:'v2' });
+    assert.equal(body.query, undefined);
+    assert.equal(body.leaseToken, undefined);
+    assert.deepEqual(body.item, item);
+    assert.deepEqual(body.freightSimulation, job.freightSimulation);
+    return { key: body.key, offers:[page], candidates:[], analysisReason:'Pesquisa concluída.' };
+  };
+  const execute = transport => executeJob(config, request, () => assert.fail(), undefined, transport);
+  assert.deepEqual((await execute(run)).offers, [page]);
+  assert.equal((await execute(async (...args) => ({ ...await run(...args), key: { revision:'anterior' } }))).outcome, 'error');
+  assert.equal((await execute(async (...args) => ({ ...await run(...args), offers: [{ ...page, analysis:{} }] }))).outcome, 'error');
+});

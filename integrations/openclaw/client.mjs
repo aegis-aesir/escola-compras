@@ -4,7 +4,7 @@ import {classifyEvidence,reviewCandidate,towelHolderRequest,wrongPaperSource} fr
 import { createHmac } from 'node:crypto';
 import { isGoogleMapsUrl, knownStores, prioritizeKnownStores } from './search-utils.mjs';
 import { routeTool } from './agent-routing.mjs';
-import {callHermesResearch,hermesAnalysis,hermesResearchConfig,hermesTool} from './hermes-research.mjs';
+import {callHermesResearch,transportEstimate,hermesAnalysis,hermesResearchConfig,hermesTool} from './hermes-research.mjs';
 import { quotationJobMessage } from './quotation-template.mjs';
 import {parseTestSendGrant,matchesTestSendJob} from './test-send-grant.mjs';
 
@@ -73,6 +73,10 @@ function relevance(itemName,source){
 export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=callHermesResearch) {
   const result={jobId:job.id,leaseToken:job.leaseToken};
   const hermes=config.hermesResearch;
+  if(hermes&&job.type==='estimate_search'&&job.estimateProtocol==='hermes-item-v1'){
+    try{return await transportEstimate(hermes,job,runHermes);}
+    catch{return {...result,outcome:'error',analysisReason:'O Hermes não concluiu a pesquisa do item ou devolveu uma resposta incompatível.'};}
+  }
   const invokeJob=body=>{
     const routed=routeTool(job,body);
     if(hermes&&routed.agentId==='pesquisa-web')return runHermes(hermes,hermesTool(routed,job));

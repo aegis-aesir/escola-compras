@@ -29,12 +29,40 @@ def decide(prompt, payload):
         message = completion.choices[0].message
         if getattr(message,"tool_calls",None):
             raise RuntimeError("chamada de ferramenta recusada")
-        return json.loads(message.content.strip().removeprefix("```json").removesuffix("```").strip())
+        text = message.content or ""
+        start = text.find("{")
+        if start < 0:
+            raise ValueError("Hermes não devolveu o objeto JSON solicitado.")
+        return json.JSONDecoder().raw_decode(text[start:])[0]
     finally:
         client.close()
 
 
-def execute(data):
+def item_provider():
+    credentials = os.environ.get("CREDENTIALS_DIRECTORY")
+    if credentials and not os.environ.get("TINYFISH_API_KEY"):
+        key = Path(credentials) / "tinyfish-api-key"
+        if key.is_file():
+            os.environ["TINYFISH_API_KEY"] = key.read_text().strip()
+    if not os.environ.get("TINYFISH_API_KEY"):
+        return None
+    sys.path.insert(0, str(Path(os.environ["HERMES_HOME"]) / "plugins/tinyfish"))
+    from tinyfish_hermes.provider import TinyFishWebSearchProvider
+    return TinyFishWebSearchProvider()
+
+
+def execute(data, provider=None):
+    if data.get("op") == "estimate_item":
+        research = run_path(str(Path(__file__).with_name("item_research.py")))["research"]
+        from tools.browser_use_cli import browser_exec
+        google = run_path(str(Path(__file__).with_name("google_browser.py")))
+        def browser_search(query):
+            response = google["google_search"]({**data, "query":query}, 8, decide, browser_exec, planned=True)
+            return response
+        provider = item_provider()
+        return research(data, decide,
+                        lambda query: execute({"op":"search","query":query,"count":5}, provider)["results"],
+                        lambda url: execute({"op":"extract","url":url}, provider), execute, browser_search)
     if data.get("op") == "analyze":
         required = ("item","pages")
         optional = ("researchCriteria","researchItem","freightSimulation")
@@ -51,7 +79,7 @@ def execute(data):
         payload = {key:data[key] for key in (*required,*optional) if key in data}
         prompt = Path(__file__).with_name("analysisInstructions.txt").read_text()
         payload["matchRequirements"] = match["requirements"](data)
-        prompt += match["INSTRUCTIONS"]
+        prompt += match["INSTRUCTIONS"] + "\nSe a loja indicar prazo de entrega para o CEP e a quantidade pedidos, copie em deliveryQuote o trecho literal que comprova prazo, destino e quantidade. Caso contrário omita."
         content = json.dumps(payload,ensure_ascii=False)
         if len(content)+2*len(prompt)>27000:
             return {"status":"needs_review","reason":"Texto excede o limite de análise desta execução."}
@@ -70,7 +98,7 @@ def execute(data):
             from tools.browser_use_cli import browser_exec
             google = run_path(str(Path(__file__).with_name("google_browser.py")))
             return google["google_search"](data, count, decide, browser_exec)
-        result = json.loads(web_search_tool(query, count))
+        result = provider.search(query, limit=count) if provider else json.loads(web_search_tool(query, count))
         if not result.get("success"):
             raise RuntimeError("busca indisponível")
         return {"results": [{k: row.get(k, "") for k in ("url", "title", "description")}
@@ -79,14 +107,19 @@ def execute(data):
         url = data["url"]
         if not isinstance(url,str) or len(url)>4096 or urlsplit(url).scheme not in ("https","http"):
             raise ValueError("URL inválida")
-        result = json.loads(asyncio.run(web_extract_tool([url], "markdown", 16000)))
-        rows = result.get("results", [])
+        rows = (provider.extract([url], format="markdown") if provider
+                else json.loads(asyncio.run(web_extract_tool([url], "markdown", 16000))).get("results", []))
         amazon = run_path(str(Path(__file__).with_name("amazon_browser.py")))
         content = (rows[0].get("content") or "") if rows else ""
-        if amazon["needs_browser"](url, content):
+        if amazon["needs_browser"](url, content) or (not content and amazon["product_id"](url)):
             from tools.browser_use_cli import browser_exec
             return amazon["read_offer"](url, browser_exec)
         if not rows or rows[0].get("error") or not content:
+            from tools.browser_use_cli import browser_exec
+            store = run_path(str(Path(__file__).with_name("store_browser.py")))
+            page = store["read_public_offer"](url, browser_exec)
+            if page.get("text"):
+                return page
             raise RuntimeError("extração indisponível")
         text, marker, _ = rows[0]["content"].partition("\n\n[... middle omitted — see footer ...]")
         return {"title": rows[0].get("title",""), "text": text, "truncated": bool(marker)}

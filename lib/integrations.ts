@@ -407,7 +407,7 @@ export async function tick(db:D1Database,env:IntegrationEnv,now:string) {
   }
   await db.prepare('INSERT INTO records (id,kind,data,version) VALUES (?,?,?,1) ON CONFLICT(id) DO UPDATE SET data=excluded.data,version=records.version+1').bind('integration:heartbeat','integration_state',JSON.stringify({lastSeenAt:now})).run();
 }
-export async function claimJob(db:D1Database,env:IntegrationEnv,now:string,canSend:boolean,researchProtocol?:string,testSendGrant?:unknown) {
+export async function claimJob(db:D1Database,env:IntegrationEnv,now:string,canSend:boolean,researchProtocol?:string,testSendGrant?:unknown,estimateProtocol?:string) {
   const suppliers=await rows<Supplier>(db,'supplier');
   const contacts=await rows<AgendaEntry>(db,'agenda_contact');
   // An explicit operator setting clears residual provider bindings when leaving
@@ -451,7 +451,12 @@ export async function claimJob(db:D1Database,env:IntegrationEnv,now:string,canSe
     // Ticket 07: a pesquisa de estimativa leva o CEP comercial da escola e a quantidade pedida
     // para a simulação do frete. Não é gravado na tarefa; ponte antiga ignora o campo.
     const freightSimulation=j.type==='estimate_search'&&j.item&&!j.item.subscription&&r.form?.kind!=='digital'?{...schoolFreightDestination,quantity:j.item.quantity}:undefined;
-    if(await update(db,j,next,j.requestId,'Ponte OpenClaw',test?'Teste único autorizado por tarefa, versão, destino e prazo; modelo revisado com histórico':'Processamento da integração iniciado',now,guards,j.manualSelection||test?r.id:j.id)){trace('claimed');return {...next,...(j.type==='estimate_search'&&j.item?{query:j.query+' menor preço'+(basicDispenser(j.item,j.researchCriteria)?' acionamento manual -automático -automatica -sensor':'')}:{}),version:j.version+1,...(freightSimulation&&j.item?{marketSearch:[j.researchCriteria?.searchName||j.item.name,basicDispenser(j.item,j.researchCriteria)?'manual -sensor':'','preço loja Manaus',...(isHygieneDispenser(j.item.name)?['('+hygieneStores.map(name=>'"'+name+'"').join(' OR ')+')']:[])].join(' ')}:{}),...(freightSimulation?{freightSimulation}:{})};}
+    if(await update(db,j,next,j.requestId,'Ponte OpenClaw',test?'Teste único autorizado por tarefa, versão, destino e prazo; modelo revisado com histórico':'Processamento da integração iniciado',now,guards,j.manualSelection||test?r.id:j.id)){
+      trace('claimed');
+      if(estimateProtocol==='hermes-item-v1'&&j.type==='estimate_search'&&j.item){
+        return {...next,version:j.version+1,estimateProtocol,freightSimulation};
+      }
+      return {...next,...(j.type==='estimate_search'&&j.item?{query:j.query+' menor preço'+(basicDispenser(j.item,j.researchCriteria)?' acionamento manual -automático -automatica -sensor':'')}:{}),version:j.version+1,...(freightSimulation&&j.item?{marketSearch:[j.researchCriteria?.searchName||j.item.name,basicDispenser(j.item,j.researchCriteria)?'manual -sensor':'','preço loja Manaus',...(isHygieneDispenser(j.item.name)?['('+hygieneStores.map(name=>'"'+name+'"').join(' OR ')+')']:[])].join(' ')}:{}),...(freightSimulation?{freightSimulation}:{})};}
     trace('cas_not_matched');
   }
   return null;
@@ -460,9 +465,17 @@ const sourceSchema=z.object({title:z.string().trim().min(1).max(300),url:z.strin
 // Ticket 07: frete da loja na evidência do item. Fora do formato, é descartado sem recusar o
 // resultado (o Site cai para o percentual); a regra classifyFreight decide o valor.
 const freightSchema=z.object({status:z.enum(['quoted','free','not_shown']),amount:z.number().nonnegative().max(1000000).optional(),quote:z.string().max(2000).optional(),cep:z.string().max(20).optional(),quantity:z.number().int().positive().max(100000).optional(),approximate:z.boolean().optional(),reason:z.string().max(2000).optional()}).optional().catch(undefined);
-const evidenceSchema=z.object({url:z.string().url().max(2000),title:z.string().max(300),text:z.string().max(12000),origin:z.enum(['public','authenticated_browser']).optional(),analysis:z.object({status:z.enum(['verified','to_check']),sourceUrl:z.string().url().max(2000),productName:z.string().max(300).optional(),productQuote:z.string().max(2000).optional(),priceAmount:z.number().positive().max(10000000),currency:z.literal('BRL'),priceType:z.literal('total'),priceQuote:z.string().max(2000).optional(),packageQuantity:z.number().optional(),unit:z.string().max(30).optional(),unitQuote:z.string().max(2000).optional(),itemMatches:z.boolean().optional(),unitMatches:z.boolean().optional(),reason:z.string().max(2000).optional(),freight:freightSchema,originState:z.string().max(2).optional().catch(undefined),originStateQuote:z.string().max(2000).optional().catch(undefined)})});
+const evidenceSchema=z.object({store:z.string().max(253).optional(),deliveryQuote:z.string().max(2000).nullish(),consultedAt:z.string().datetime().optional(),url:z.string().url().max(2000),title:z.string().max(300),text:z.string().max(12000),origin:z.enum(['public','authenticated_browser']).optional(),analysis:z.object({status:z.enum(['verified','to_check']),sourceUrl:z.string().url().max(2000),productName:z.string().max(300).optional(),productQuote:z.string().max(2000).optional(),priceAmount:z.number().positive().max(10000000),currency:z.literal('BRL'),priceType:z.literal('total'),priceQuote:z.string().max(2000).optional(),packageQuantity:z.number().optional(),unit:z.string().max(30).optional(),unitQuote:z.string().max(2000).optional(),itemMatches:z.boolean().optional(),unitMatches:z.boolean().optional(),reason:z.string().max(2000).optional(),freight:freightSchema,originState:z.string().max(2).optional().catch(undefined),originStateQuote:z.string().max(2000).optional().catch(undefined)})});
 const candidateSchema=evidenceSchema.extend({analysis:evidenceSchema.shape.analysis.extend({status:z.literal('needs_review'),reviewCandidate:z.literal(true)})});
 const resultSchema=z.object({jobId:z.string().max(100),leaseToken:z.string().uuid(),outcome:z.enum(['success','error','uncertain']),sources:z.array(sourceSchema).max(5).optional(),browserResearch:z.object({state:z.enum(['ready','login_required','unverified','unavailable']),detail:z.string().max(600),profile:z.literal('compras'),checkedAt:z.string().datetime()}).optional(),priceEvidence:evidenceSchema.optional(),offers:z.array(evidenceSchema).max(5).optional(),candidates:z.array(candidateSchema).max(5).optional(),analysisReason:z.string().max(800).optional(),providerMessageId:z.string().min(1).max(300).optional(),sentAt:z.string().datetime().optional()});
+function offerDelivery(page:Pick<z.infer<typeof evidenceSchema>,'url'|'consultedAt'|'deliveryQuote'|'text'>,freight:ReturnType<typeof classifyFreight>){
+  if(!page.consultedAt)return {};
+  return {
+    consultedAt:page.consultedAt,store:new URL(page.url).hostname,
+    freightAmount:freight?.outcome==='verified'?freight.value:null,
+    deliveryQuote:page.deliveryQuote&&page.text.includes(page.deliveryQuote)?page.deliveryQuote:undefined,
+  };
+}
 export async function completeJob(db:D1Database,input:unknown,now:string) {
   const b=resultSchema.parse(input),j=await row<IntegrationJob>(db,b.jobId,jobKind);
   if(!j||j.leaseToken!==b.leaseToken)throw new FlowError('Processamento expirado ou não reconhecido.',409);
@@ -482,14 +495,17 @@ export async function completeJob(db:D1Database,input:unknown,now:string) {
       const offers:MarketOffer[]=[];
       for(const e of valid){
         const checked=classifyEvidence(j.item,e);
-        if(checked.outcome!=='verified')continue;
+        if(checked.outcome==='pending'||(checked.outcome==='to_check'&&!e.consultedAt))continue;
         const freight=classifyFreight(j.item,e,schoolFreightDestination);
-        offers.push({url:e.url,title:e.title,price:checked.unitPrice,...(freight?.outcome==='verified'?{deliveredUnitCost:checked.unitPrice+freight.value/j.item.quantity}:{}),...(incompatibleDispenser(basic,e)?{excluded}:{}),local:/(?:loja|retirada|endereço) (?:física )?(?:em |na loja de )?Manaus\b/i.test(e.text)});
+        offers.push({url:e.url,title:e.consultedAt&&e.analysis.productName||e.title,price:checked.unitPrice,...offerDelivery(e,freight),...(freight?.outcome==='verified'?{deliveredUnitCost:checked.unitPrice+freight.value/j.item.quantity}:{}),...(incompatibleDispenser(basic,e)?{excluded}:checked.outcome==='to_check'?{excluded:checked.reason}:{}),local:/(?:loja|retirada|endereço) (?:física )?(?:em |na loja de )?Manaus\b/i.test(e.text)});
       }
       for(const page of b.candidates||[]){
         if(!b.sources.some(source=>source.url===page.url))continue;
         const candidate=reviewCandidate(j.item,page);
-        if(candidate)offers.push(candidate);
+        if(candidate){
+          const freight=classifyFreight(j.item,page,schoolFreightDestination);
+          offers.push({...candidate,...offerDelivery(page,freight)});
+        }
       }
       next.market=summarizeMarket(offers);
       const representative=next.market?.offers.find(o=>o.url===next.market?.selectedUrl);
@@ -498,7 +514,7 @@ export async function completeJob(db:D1Database,input:unknown,now:string) {
     }
     if(!b.offers&&j.type==='estimate_search'&&j.item&&b.priceEvidence&&!incompatibleDispenser(basic,b.priceEvidence)&&b.sources.some(s=>s.url===b.priceEvidence!.url)&&classifyEvidence(j.item,b.priceEvidence).outcome!=='pending')next.priceEvidence=b.priceEvidence;
   } else {
-    next={...next,state:j.attempts>=maxAttempts?'failed':'queued',nextAttemptAt:addMs(now,60000*2**j.attempts),error:'Pesquisa indisponível ou resposta incompatível. Confira a configuração do OpenClaw.'};
+    next={...next,state:j.attempts>=maxAttempts?'failed':'queued',nextAttemptAt:addMs(now,60000*2**j.attempts),error:b.analysisReason||'Pesquisa indisponível ou resposta incompatível. Confira a configuração do OpenClaw.'};
   }
   if(!await update(db,j,next,j.requestId,'OpenClaw',next.state==='review'?'Pesquisa recebida; fontes e valores exigem conferência':next.state==='done'?'Envio confirmado pelo OpenClaw':next.error!,now))throw new FlowError('Tarefa atualizada por outro processo.',409);
   if(j.type==='estimate_search')await projectAutomaticEstimates(db,now);

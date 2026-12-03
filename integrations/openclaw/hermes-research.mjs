@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { isIPv4 } from 'node:net';
 
 const keyDir = '/home/agente/.ssh/ceea-hermes';
-const operations = new Set(['search', 'extract', 'analyze']);
+const operations = new Set(['search', 'extract', 'analyze', 'estimate_item']);
 
 export function hermesResearchConfig(env) {
   const backend = env.ESTRELAS_RESEARCH_BACKEND || 'openclaw';
@@ -32,7 +32,7 @@ export function callHermesResearch({ host }, request) {
   ];
   return new Promise((resolve, reject) => {
     const child = execFile('/usr/bin/ssh', args, {
-      timeout: request.op === 'search' ? 45000 : 160000,
+      timeout: request.op === 'estimate_item' ? 540000 : request.op === 'search' ? 45000 : 160000,
       maxBuffer: 256 * 1024,
       env: { PATH: '/usr/bin:/bin', HOME: '/home/agente' },
     }, (error, stdout) => {
@@ -74,5 +74,42 @@ export function hermesAnalysis(job, pages) {
     ...productContext(job),
     ...(job.freightSimulation ? { freightSimulation: job.freightSimulation } : {}),
     pages: pages.map(page => ({ ...page, text: page.text.slice(0, 3500), truncated: page.truncated || page.text.length > 3500 })),
+  };
+}
+
+function validOffer(page, candidate) {
+  if (!page || typeof page.url !== 'string' || page.url.length > 2000 || !URL.canParse(page.url)) return false;
+  const url = new URL(page.url);
+  const a = page.analysis;
+  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password ||
+      typeof page.title !== 'string' || !page.title.trim() || page.title.length > 300 ||
+      typeof page.text !== 'string' || page.text.length > 12000 ||
+      !page.consultedAt || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(page.consultedAt) ||
+      !Number.isFinite(Date.parse(page.consultedAt)) || a?.sourceUrl !== page.url ||
+      a.currency !== 'BRL' || a.priceType !== 'total' || !Number.isFinite(a.priceAmount) ||
+      a.priceAmount <= 0 || a.priceAmount > 10000000) return false;
+  return candidate ? a.status === 'needs_review' && a.reviewCandidate === true : ['verified', 'to_check'].includes(a.status);
+}
+
+export async function transportEstimate(config, job, run) {
+  const key = {
+    requestId: job.requestId, jobId: job.id, itemIndex: job.itemIndex ?? 0,
+    revision: job.researchCriteria?.revision ?? job.estimateRevision ?? job.id,
+  };
+  const response = await run(config, { op: 'estimate_item', key, ...productContext(job), freightSimulation: job.freightSimulation });
+  if (!response?.key || Object.entries(key).some(([field,value]) => response.key[field] !== value) ||
+      !Array.isArray(response.offers) || !Array.isArray(response.candidates) ||
+      typeof response.analysisReason !== 'string' || !response.analysisReason.trim() || response.analysisReason.length > 800) {
+    throw new Error('Resposta Hermes incompatível.');
+  }
+  const pages = [...response.offers, ...response.candidates];
+  if (pages.length > 5 || !response.offers.every(p => validOffer(p, false)) ||
+      !response.candidates.every(p => validOffer(p, true)) || new Set(pages.map(p => p.url)).size !== pages.length) {
+    throw new Error('Oferta Hermes inválida.');
+  }
+  return {
+    jobId: job.id, leaseToken: job.leaseToken, outcome: 'success',
+    offers: response.offers, candidates: response.candidates, analysisReason: response.analysisReason,
+    sources: pages.map(({url,title}) => ({url,title,description:''})),
   };
 }

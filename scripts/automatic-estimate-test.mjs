@@ -30,16 +30,17 @@ try {
  const marketRequest={...request,id:'market-prices'};
  await db.prepare('INSERT INTO records VALUES (?,?,?,1)').bind(marketRequest.id,'request',JSON.stringify(marketRequest)).run();
  await api.enqueueSearch(db,marketRequest,'test',now);
- const marketJob=await api.claimJob(db,{},now,false);
+ const marketJob=await api.claimJob(db,{},now,false,'criteria-v1',undefined,'hermes-item-v1');
+ assert.equal(marketJob.estimateProtocol,'hermes-item-v1');
  const offers=[71.98,96.54,990,20].map((price,i)=>{
    const url='https://store'+i+'.example/item',priceQuote='Preço R$ '+price.toFixed(2).replace('.',',');
-   return {url,title:source.title,text:[source.title,priceQuote,'Por unidade.',i<3?'Retirada em Manaus':''].join(' '),
+   return {url,title:source.title,consultedAt:now,text:[source.title,priceQuote,'Por unidade.',i<3?'Retirada em Manaus':''].join(' '),
      analysis:{...analysis,sourceUrl:url,priceAmount:price,priceQuote}};
  });
  const candidateUrl='https://candidato.example/item';
  const candidateTitle='Assento sanitário Modelo Alfa';
  const candidateQuote='R$ 14,00 à vista no Pix';
- const candidate={url:candidateUrl,title:candidateTitle,text:candidateTitle+' · '+candidateQuote,
+ const candidate={consultedAt:now,url:candidateUrl,title:candidateTitle,text:candidateTitle+' · '+candidateQuote,
    analysis:{status:'needs_review',reviewCandidate:true,sourceUrl:candidateUrl,productQuote:candidateTitle,
      priceAmount:14,currency:'BRL',priceType:'total',priceQuote:candidateQuote,reason:'Cor a conferir'}};
  await api.completeJob(db,{candidates:[candidate],jobId:marketJob.id,leaseToken:marketJob.leaseToken,outcome:'success',offers,
@@ -50,6 +51,10 @@ try {
  assert.equal(product.value,71.98);
  const retained=product.marketOffers.find(o=>o.url===candidateUrl);
  assert.equal(retained.priceQuote,candidateQuote);
+ assert.equal(retained.consultedAt,now);
+ assert.equal(retained.freightAmount,null);
+ assert.equal(retained.store,"candidato.example");
+ assert.deepEqual(await api.completeJob(db,{jobId:marketJob.id,leaseToken:marketJob.leaseToken,outcome:"success",sources:[]},now),{duplicate:true});
  assert.match(retained.excluded,/Cor a conferir/);
  assert.equal(market.total,359.90);
  assert.deepEqual(product.marketOffers.filter(o=>!o.excluded).map(o=>o.price),[71.98,96.54]);

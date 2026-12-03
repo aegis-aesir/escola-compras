@@ -1,0 +1,16 @@
+[Unit]
+Description=Consulta de pesquisa do CEEA
+[Service]
+User=agente
+WorkingDirectory=/tmp
+Environment=HOME=/home/agente
+Environment=HERMES_DISABLE_LAZY_INSTALLS=1
+Environment=PATH=/home/agente/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/opt/ceea-hermes/pesquisa-publica
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+NoNewPrivileges=yes
+PrivateTmp=yes
+UMask=0077
+RuntimeMaxSec=535
