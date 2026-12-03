@@ -5,9 +5,9 @@ from item_research import research as run_research
 def research(data, decide, *args):
     def classify_or_decide(prompt, context):
         if prompt.startswith("Classifique"):
-            return {"tecnologia": False}
+            return {"categoria": "outros", "termos":"teste"}
         return decide(prompt, context)
-    return run_research(data, classify_or_decide, *args)
+    return run_research(data, classify_or_decide, *args, catalog_search=lambda *args: [])
 
 
 class ItemResearchTest(unittest.TestCase):
@@ -16,12 +16,12 @@ class ItemResearchTest(unittest.TestCase):
         def decide(prompt, context):
             if "resultados" in context:
                 return {"urls": [r["url"] for r in context["resultados"]]}
-            if context["tentativa"] == 2:
+            if context["tentativa"] == 3:
                 self.assertIn("refil", str(context["historico"]))
             return {"queries": [str(context["tentativa"])]}
         def search(query):
             queries.append(query)
-            hosts = ["refil"] if query == "1" else ["loja-a", "loja-b"]
+            hosts = ["refil"] if query == "2" else ["loja-a", "loja-b"]
             return [{"url":"https://" + host + ".example/item", "title":host} for host in hosts]
         def analyze(data):
             if data["pages"][0]["title"] == "refil":
@@ -29,7 +29,7 @@ class ItemResearchTest(unittest.TestCase):
             return {"status":"verified", "deliveryQuote":"entrega inventada"}
         data = {"key":{"revision":"r1"}, "item":{"name":"Toalheiro", "quantity":2}}
         result = research(data, decide, search, lambda url:{"text":"Oferta da loja"}, analyze)
-        self.assertEqual(queries, ["1","2"])
+        self.assertEqual(queries, ["2","3"])
         self.assertEqual(result["key"], data["key"])
         self.assertEqual(len(result["offers"]), 2)
         self.assertTrue(all(p["deliveryQuote"] is None for p in result["offers"]))
@@ -47,40 +47,35 @@ class ItemResearchTest(unittest.TestCase):
                           unavailable, unavailable, lambda url: {"text": "Tinta 123 R$ 39"}, analyze)
         self.assertEqual([p["url"] for p in result["offers"]], [url])
 
-    def test_technology_store_priority(self):
-        for local_match in [True, False]:
-            with self.subTest(local_match=local_match):
-                queries, opened = [], []
-                external = "https://outra.example/tinta"
+    def test_store_routes(self):
+        for category, match, expected, fallback in [
+            ("tinta", False, ["tecmasternet.com"], False),
+            ("informatica", True, ["infostore.com.br","truedata.com.br"], False),
+            ("informatica", False, ["infostore.com.br","truedata.com.br","mercadolivre.com.br","amazon.com.br"], True),
+            ("higiene", False, ["lojasqueiroz.com.br","cocil.com.br","mercadolivre.com.br","amazon.com.br"], True),
+        ]:
+            with self.subTest(category=category, match=match):
+                catalogs, web, opened = [], [], []
                 def decide(prompt, context):
                     if prompt.startswith("Classifique"):
-                        return {"tecnologia": True, "termos": "Epson T544"}
+                        return {"categoria":category,"termos":"modelo"}
                     if "resultados" in context:
-                        return {"urls": [row["url"] for row in context["resultados"]]}
-                    return {"queries": ["Epson T544"]}
-                def search(query):
-                    queries.append(query)
-                    if query.startswith("site:"):
-                        host = query.split()[0][5:]
-                        return [{"url": "https://" + host + "/tinta"}, {"url": external}]
-                    return []
-                def extract(url):
-                    opened.append(url)
-                    return {"text": "Anúncio de teste"}
-                def analyze(data):
-                    url = data["pages"][0]["url"]
-                    valid = url == external or (local_match and "truedata.com.br" in url)
-                    return {"status": "verified" if valid else "needs_review"}
-                result = run_research({"key": {}, "item": {"name": "Tinta"},
-                                       "sectorSources": [{"url": external}]},
-                                      decide, search, extract, analyze)
-                self.assertEqual(set(queries[:2]), {"site:infostore.com.br Epson T544", "site:truedata.com.br Epson T544"})
-                self.assertEqual(len(result["offers"]), 1)
-                if local_match:
-                    self.assertEqual(len(queries), 2)
-                    self.assertNotIn(external, opened)
-                else:
-                    self.assertEqual(opened.index(external), 2)
+                        return {"urls":[row["url"] for row in context["resultados"]]}
+                    return {"queries":["outras lojas"]}
+                def catalog(domain, terms):
+                    catalogs.append(domain)
+                    return [{"url":"https://" + domain + "/produto"}]
+                def google(query):
+                    self.assertCountEqual(catalogs, expected)
+                    web.append(query)
+                    return {"results":[]}
+                run_research({"key":{}, "item":{"name":"modelo"}}, decide, lambda q: [],
+                             lambda url: opened.append(url) or {"text":"anúncio"},
+                             lambda data: {"status":"verified" if match else "needs_review"},
+                             google, catalog)
+                self.assertCountEqual(catalogs, expected)
+                self.assertEqual(bool(web), fallback)
+                self.assertCountEqual(opened, ["https://" + h + "/produto" for h in expected])
 
     def test_outage_is_retryable(self):
         def offline(query):

@@ -58,10 +58,12 @@ def execute(data, provider=None):
         def browser_search(query):
             response = google["google_search"]({**data, "query":query}, 8, decide, browser_exec, planned=True)
             return response
+        catalog = run_path(str(Path(__file__).with_name("catalog_search.py")))["search_catalog"]
         provider = item_provider()
         return research(data, decide,
                         lambda query: execute({"op":"search","query":query,"count":5}, provider)["results"],
-                        lambda url: execute({"op":"extract","url":url}, provider), execute, browser_search)
+                        lambda url: execute({"op":"extract","url":url}, provider), execute, browser_search,
+                        lambda domain, terms: catalog(domain, terms, browser_exec))
     if data.get("op") == "analyze":
         required = ("item","pages")
         optional = ("researchCriteria","researchItem","freightSimulation")

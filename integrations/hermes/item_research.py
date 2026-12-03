@@ -9,12 +9,14 @@ import re
 TECH_STORES = ("infostore.com.br", "truedata.com.br")
 
 
-def preferred_store(url):
+def preferred_store(url, domains):
     host = (urlsplit(url).hostname or "").lower()
-    return any(host == domain or host.endswith("." + domain) for domain in TECH_STORES)
+    if host in ("tecmasternet.com.br", "www.tecmasternet.com.br"):
+        host = "tecmasternet.com"
+    return any(host == domain or host.endswith("." + domain) for domain in domains)
 
 
-def research(data, decide, search, extract, analyze, browser_search=None):
+def research(data, decide, search, extract, analyze, browser_search=None, catalog_search=None):
     context = {k: data[k] for k in ("item", "researchItem", "researchCriteria", "freightSimulation") if k in data}
     planning = dict(context)
     criteria = context.get("researchCriteria") or {}
@@ -65,35 +67,40 @@ def research(data, decide, search, extract, analyze, browser_search=None):
                  for source in data.get("sectorSources", []) if source.get("url")}
     classification = decide(
         "Classifique o produto pelo nome, especificação, modelo e categoria, independentemente do setor solicitante. "
-        "Artigos de tecnologia e informática incluem equipamentos, periféricos, componentes e suprimentos "
-        "de impressão como tinta e toner para impressora. Tinta de parede não se enquadra. "
-        'Responda {"tecnologia":true ou false,"termos":"nome comercial e modelo exato para busca, sem loja nem operadores"}.',
+        "Use tinta para tinta de impressora (inclusive kits), informatica para equipamentos, periféricos e componentes, "
+        "higiene para dispensers e materiais de higiene e limpeza, outros para o restante. "
+        'Responda {"categoria":"tinta|informatica|higiene|outros","termos":"termo curto de catálogo, modelo ou código identificador, sem loja"}.' ,
         planning)
-    technology = classification.get("tecnologia")
-    if not isinstance(technology, bool):
+    category = classification.get("categoria")
+    marketplaces = ("mercadolivre.com.br", "amazon.com.br")
+    routes = {"tinta": [("tecmasternet.com",)], "informatica": [TECH_STORES, marketplaces],
+              "higiene": [("lojasqueiroz.com.br", "cocil.com.br", *marketplaces)], "outros": [marketplaces]}
+    if category not in routes:
         raise ValueError("Hermes não classificou o item para a pesquisa.")
-    for attempt in range(3 + int(technology)):
-        local_round = technology and attempt == 0
-        if technology and attempt == 1 and any(p["analysis"]["status"] == "verified" for p in offers):
+    catalog_domains = {d for route in routes.values() for group in route for d in group}
+    rounds = routes[category]
+    terms = classification.get("termos") or context["item"]["name"]
+    for attempt in range(len(rounds) + (0 if category == "tinta" else 3)):
+        domains = rounds[attempt] if attempt < len(rounds) else ()
+        if attempt and any(p["analysis"]["status"] == "verified" for p in offers):
             break
+        restrict_references = category == "tinta" or (category == "informatica" and domains)
         references = {url: row for url, row in indicated.items()
-                      if url not in seen and (not local_round or preferred_store(url))}
+                      if url not in seen and (not restrict_references or preferred_store(url, domains))}
         if references:
             inspect_sources(references, list(references))
             seen.update(references)
-        if not local_round and len({p["store"] for p in offers if p["analysis"]["status"]=="verified"}) >= 2:
+        if any(p["analysis"]["status"] == "verified" for p in offers) and (category == "tinta" or not domains):
             break
         if attempt and monotonic() - started > 260:
             break
-        if local_round:
-            terms = classification.get("termos") or context["item"]["name"]
-            terms = re.sub(r"(?i)\bsite:\S+", "", terms).strip()[:420]
-            queries = [f"site:{domain} {terms}" for domain in TECH_STORES]
+        if domains:
+            queries = list(domains)
         else:
             try:
                 plan = decide("Planeje a pesquisa de preço deste item para uma escola em Manaus. "
-                              "Escolha termos comerciais e lojas pertinentes, locais e nacionais. Para dispensers e higiene "
-                              "pesquise separadamente Lojas Queiroz, Cocil, Mercado Livre e Amazon Brasil na primeira rodada com site:lojasqueiroz.com.br, site:cocil.com.br, site:mercadolivre.com.br e site:amazon.com.br respectivamente. Priorize custo-benefício. "
+                              "Pesquise outras lojas. Os catálogos preferenciais já foram consultados. "
+                              "Use termos curtos sem operador site:. Priorize custo-benefício. "
                               "Respeite somente as exigências do pedido. Use os motivos anteriores para buscar "
                               "outras fontes. Cada consulta é uma string pronta para o buscador, com o nome da loja quando pertinente. "
                               'Responda apenas no formato {"queries":["termos para busca","outra consulta"]}, até quatro strings.',
@@ -109,14 +116,16 @@ def research(data, decide, search, extract, analyze, browser_search=None):
         rows = {}
         def discover(query):
             try:
-                return search(query)
+                return catalog_search(query, terms[:180]) if domains else search(query)
             except Exception:
                 return None
         queries=[q[:500] for q in queries if isinstance(q,str) and q.strip()][:4]
         if not queries:
             raise ValueError("Hermes não definiu consultas para o item.")
+        if not domains:
+            queries = [re.sub(r"(?i)\bsite:\S+", "", q).strip() or terms for q in queries]
         browser_rows=[]
-        if browser_search:
+        if browser_search and not domains:
             try:
                 browser_result=browser_search(queries[0])
                 browser_rows=browser_result["results"]
@@ -127,15 +136,20 @@ def research(data, decide, search, extract, analyze, browser_search=None):
         with ThreadPoolExecutor(4) as pool:
             groups=list(pool.map(discover,queries))
             if not browser_rows and all(group is None for group in groups):
+                if domains and category != "tinta":
+                    reasons.append("Catálogos indisponíveis: " + ", ".join(domains))
+                    continue
                 if offers or candidates:
                     break
                 raise RuntimeError("Ferramenta de pesquisa indisponível.")
-            for group in [browser_rows,*groups]:
+            for index, group in enumerate([browser_rows,*groups]):
                 if group is None:
                     continue
                 for row in group:
                     url = row.get("url","")
-                    if local_round and not preferred_store(url):
+                    if domains and not preferred_store(url, [domains[index-1]]):
+                        continue
+                    if not domains and preferred_store(url, catalog_domains):
                         continue
                     parsed = urlsplit(url)
                     if parsed.scheme in ("https","http") and parsed.hostname and not parsed.username and not parsed.password and len(url)<=2000 and url not in seen:
