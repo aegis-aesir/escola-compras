@@ -145,3 +145,32 @@ dialog::backdrop {background:#070b1680}
   .appearance-trigger {padding:8px;min-width:36px;justify-content:center}
   .appearance-trigger>span {display:none}
 }
+
+:root[data-accent="t3code"] {--accent-base:#635caa;--accent-hover:color-mix(in srgb,#635caa 82%,black);--canvas:#faf9fe;--surface-soft:color-mix(in srgb,#faf9fe 88%,#635caa);--line:color-mix(in srgb,#faf9fe 78%,#635caa)}
+:root[data-theme="dark"][data-accent="t3code"] {--canvas:#191924;--surface:color-mix(in srgb,#191924 72%,#292a40);--surface-soft:#292a40;--line:color-mix(in srgb,#292a40 84%,white)}
+:root[data-accent="t3chat"] {--accent-base:#a72d70;--accent-hover:color-mix(in srgb,#a72d70 82%,black);--canvas:#fff7fb;--surface-soft:color-mix(in srgb,#fff7fb 88%,#a72d70);--line:color-mix(in srgb,#fff7fb 78%,#a72d70)}
+:root[data-theme="dark"][data-accent="t3chat"] {--canvas:#241622;--surface:color-mix(in srgb,#241622 72%,#421d32);--surface-soft:#421d32;--line:color-mix(in srgb,#421d32 84%,white)}
+:root[data-accent="grove"] {--accent-base:#347250;--accent-hover:color-mix(in srgb,#347250 82%,black);--canvas:#f4f8ef;--surface-soft:color-mix(in srgb,#f4f8ef 88%,#347250);--line:color-mix(in srgb,#f4f8ef 78%,#347250)}
+:root[data-theme="dark"][data-accent="grove"] {--canvas:#19241e;--surface:color-mix(in srgb,#19241e 72%,#2b4030);--surface-soft:#2b4030;--line:color-mix(in srgb,#2b4030 84%,white)}
+:root[data-accent="ocean"] {--accent-base:#096e80;--accent-hover:color-mix(in srgb,#096e80 82%,black);--canvas:#f4f7f8;--surface-soft:color-mix(in srgb,#f4f7f8 88%,#096e80);--line:color-mix(in srgb,#f4f7f8 78%,#096e80)}
+:root[data-theme="dark"][data-accent="ocean"] {--canvas:#17212b;--surface:color-mix(in srgb,#17212b 72%,#283c50);--surface-soft:#283c50;--line:color-mix(in srgb,#283c50 84%,white)}
+:root[data-accent="ember"] {--accent-base:#9e502e;--accent-hover:color-mix(in srgb,#9e502e 82%,black);--canvas:#fcf6f2;--surface-soft:color-mix(in srgb,#fcf6f2 88%,#9e502e);--line:color-mix(in srgb,#fcf6f2 78%,#9e502e)}
+:root[data-theme="dark"][data-accent="ember"] {--canvas:#271d1a;--surface:color-mix(in srgb,#271d1a 72%,#462e27);--surface-soft:#462e27;--line:color-mix(in srgb,#462e27 84%,white)}
+:root[data-accent="iris"] {--accent-base:#7151a4;--accent-hover:color-mix(in srgb,#7151a4 82%,black);--canvas:#faf6fc;--surface-soft:color-mix(in srgb,#faf6fc 88%,#7151a4);--line:color-mix(in srgb,#faf6fc 78%,#7151a4)}
+:root[data-theme="dark"][data-accent="iris"] {--canvas:#211b2e;--surface:color-mix(in srgb,#211b2e 72%,#3b2c4f);--surface-soft:#3b2c4f;--line:color-mix(in srgb,#3b2c4f 84%,white)}
+
+.appearance-dialog {width:min(720px,calc(100vw - 24px))}
+.palette-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.palette-card {padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink)}
+.palette-pair {display:flex;justify-content:center;gap:12px;margin-bottom:12px}
+.palette-pair button {position:relative;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);cursor:pointer}
+.palette-pair button[aria-pressed=true] {outline:2px solid var(--accent);outline-offset:3px}
+.palette-pair button:focus-visible {outline:3px dashed var(--accent);outline-offset:4px}
+.palette-pair svg {position:absolute;bottom:-3px;right:-3px;background:var(--surface);color:var(--ink);border-radius:50%;box-sizing:content-box;padding:2px;border:1px solid var(--line)}
+.mode-mini {display:block;position:relative;width:85%;height:44px;border:1px solid #758394;border-radius:5px;background:linear-gradient(90deg,#dde6ed 22%,#f5f7f8 22%)}
+.mini-dark {background:linear-gradient(90deg,#203244 22%,#17212b 22%)}
+.mini-system {background:linear-gradient(90deg,#dde6ed 22%,#f5f7f8 22% 50%,#17212b 50%)}
+.mode-mini b,.mode-mini em {position:absolute;left:29%;top:29%;width:49%;height:5px;border-radius:3px;background:#839cae}
+.mode-mini em {top:56%;width:31%}
+@media(max-width:550px){.palette-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.palette-card{padding:10px}.palette-pair{gap:9px}}
+@media(max-width:350px){.palette-grid{grid-template-columns:1fr}}
