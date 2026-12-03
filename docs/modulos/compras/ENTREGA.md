@@ -825,3 +825,7 @@ Branch codex/compras, implementação 7782482. Revisão manual da estimativa por
 ## Menu lateral no tema escuro
 
 Branch codex/compras, implementação 581af1c. Ajustados os estilos compartilhados do menu e o teste das paletas existentes. Build e testes de estilos e navegação aprovados. Sem migração.
+
+### Estimativas com GPT-6.2 Astra e fontes indicadas pelo setor
+
+Branch codex/compras, e4c89c1. CT 104 atualizado para openai-codex/gpt-6.2-astra na pesquisa de compras. Chamada de análise validada pelo socket com anúncio fictício. Transporte de referências por item instalado na ponte. A emissão das referências pelo Site aguarda publicação. Sem migração. Arquivos compartilhados em lib/integrations.ts, integrations/hermes e integrations/openclaw/hermes-research.mjs. TypeScript, workflow, seis testes Python e sete testes de transporte passaram.
