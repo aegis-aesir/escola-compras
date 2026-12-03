@@ -833,3 +833,5 @@ Branch codex/compras, e4c89c1. CT 104 atualizado para openai-codex/gpt-6.2-astra
 ### Prioridade de lojas na pesquisa de informática
 
 Hermes no CT 104 classifica cada produto e consulta os domínios oficiais da Infostore e da Truedata antes da busca geral de informática. Uma oferta verificada encerra a pesquisa local. Referências de outros sites entram na rodada seguinte quando necessária. Validado com sete testes Python, incluindo tinta de impressora com e sem oferta local. Atualização do executor sem migração nem publicação do Site.
+
+Pesquisa com equivalentes: tipo, função e formato preservados; atributos acessórios exigidos somente nos mínimos ou marca obrigatória. Busca exata identificada na tela. Testes Hermes, workflow e tipos. Sem migrações.

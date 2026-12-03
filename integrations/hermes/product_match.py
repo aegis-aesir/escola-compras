@@ -7,6 +7,11 @@ def requirements(data):
     criteria = data.get("researchCriteria") or {}
     similar = criteria.get("allowSimilar") is True
     checks = {"identity": "Mesmo tipo de produto, função, aplicação e compatibilidade do item original: " + item["name"]}
+    if similar:
+        checks["identity"] = ("Comprovar o tipo de produto, a função, a aplicação e o formato de uso "
+                              "do pedido. Usar o original para distinguir, por exemplo, bobina de interfolha "
+                              "ou aparelho de refil. Detalhes como marca, modelo, material e capacidade "
+                              "só são obrigatórios quando constam nos mínimos ou na marca obrigatória.")
     if not similar and item.get("spec"):
         checks["original_spec"] = item["spec"]
     if criteria.get("minimumRequirements"):
@@ -34,7 +39,7 @@ Regra de identidade para QUALQUER item, prevalece sobre similaridade e to_check 
 Compare a oferta principal/variante cujo preço foi lido com cada entrada de matchRequirements.
 Não confunda aparelho com refil/acessório/peça, serviço com material, aplicação ou formatos incompatíveis.
 Para cada chave, examine TODOS os requisitos contidos nela, inclusive medidas, material, capacidade e modelo.
-Use o item original como contexto e aplique só flexibilizações explícitas dos critérios. Marca de referência pode variar
+Com equivalentes autorizados, termos para busca e descrição original contextualizam o produto; não acrescente exigências às chaves de matchRequirements. Marca de referência pode variar
 quando equivalente autorizado. Quantidade do pedido não significa tamanho obrigatório da embalagem.
 Se o produto estiver errado ou contradisser um requisito, devolva needs_review sem preço.
 Se a oferta principal for do tipo pedido e faltar apenas evidência de um requisito, devolva needs_review.
