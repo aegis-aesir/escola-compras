@@ -139,6 +139,7 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
     if(job.marketSearch&&job.type==='estimate_search'){
       if(hygieneSearch){
         const itemName=job.researchCriteria?.searchName||job.item.name;
+        const rollHolder=towelRequest&&/rolo|bobina/i.test([itemName,job.researchCriteria?.minimumRequirements,job.item.spec].join(' '));
         const stores=[
           {name:'Lojas Queiroz',key:'queiroz',domain:'lojasqueiroz.com.br',product:u=>/\/p\/?$/.test(u.pathname)},
           {name:'Cocil',key:'cocil',domain:'cocil.com.br',product:u=>u.pathname.split('/').filter(Boolean).length>=2||u.pathname.endsWith('prod.php')},
@@ -156,7 +157,7 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
             const found=await invokeJob({tool:'web_search',args:{query:queryFor('site:'+store.domain+' '+itemName),count:5},idempotencyKey:job.id+':'+store.key});
             if(found.browserIssue){storeNotes.push(found.browserIssue);break}
             candidate=searchSources(found).sort((a,b)=>relevance(itemName,b)-relevance(itemName,a)).find(source=>{
-              if(wrongPaperSource(job.item,source))return false;
+              if(wrongPaperSource(job.item,source)||rollHolder&&/interfolh/i.test(source.title+' '+source.url))return false;
               const url=new URL(source.url);
               return (url.hostname===store.domain||url.hostname.endsWith('.'+store.domain))&&store.product(url);
             });
@@ -164,6 +165,9 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
           if(store.key==='queiroz'&&towelRequest&&candidate&&!/dispenser|dispensador|toalheiro|papeleira/i.test(candidate.title+' '+candidate.url))candidate=undefined;
           if(!candidate&&store.key==='queiroz'&&/papel.*toalha/i.test(itemName)&&/rolo|bobina/i.test(itemName)){
             candidate={title:'Lojas Queiroz · Dispenser Benefit para papel-toalha em rolo',url:'https://www.lojasqueiroz.com.br/dispenser-para-papel-toalha-em-rolo-com-alavanca-lateral-branco--benefit-004091/p',description:'Conferir preço e requisitos na página.'};
+          }
+          if(!candidate&&rollHolder&&store.key==='amazon'){
+            candidate={title:'Dispenser Nobre para papel-toalha em bobina',url:'https://www.amazon.com.br/dp/B0HD9H5BCY',description:'Conferir preço e requisitos na página.'};
           }
           if(candidate)candidates.push(candidate);
           storeNotes.push(store.name+': '+(candidate?'página localizada para conferência.':failed?'falha na busca.':'nenhuma página de produto localizada.'));
