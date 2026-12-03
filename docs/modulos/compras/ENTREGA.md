@@ -835,3 +835,7 @@ Branch codex/compras, e4c89c1. CT 104 atualizado para openai-codex/gpt-6.2-astra
 Hermes no CT 104 classifica cada produto e consulta os domínios oficiais da Infostore e da Truedata antes da busca geral de informática. Uma oferta verificada encerra a pesquisa local. Referências de outros sites entram na rodada seguinte quando necessária. Validado com sete testes Python, incluindo tinta de impressora com e sem oferta local. Atualização do executor sem migração nem publicação do Site.
 
 Pesquisa com equivalentes: tipo, função e formato preservados; atributos acessórios exigidos somente nos mínimos ou marca obrigatória. Busca exata identificada na tela. Testes Hermes, workflow e tipos. Sem migrações.
+
+### Busca direta nos catálogos das lojas
+
+O executor do Hermes abre as páginas de busca das lojas no navegador do perfil Operacional. Tinta de impressora usa exclusivamente a Tecmasternet. Informática começa por Infostore e Truedata. Para higiene, a primeira rodada reúne Queiroz, Cocil, Mercado Livre e Amazon. A busca geral por outras lojas só é acionada após os catálogos e as referências aplicáveis, quando falta oferta verificada. Alteração em integrations/hermes, sem migração ou alteração do Site.
