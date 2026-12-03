@@ -127,6 +127,7 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
     if(job.marketSearch&&job.type==='estimate_search'){
       if(hygieneSearch){
         const itemName=job.researchCriteria?.searchName||job.item.name;
+        const rollHolder=towelRequest&&/rolo|bobina/i.test([itemName,job.researchCriteria?.minimumRequirements,job.item.spec].join(' '));
         const stores=[
           {name:'Lojas Queiroz',key:'queiroz',domain:'lojasqueiroz.com.br',product:u=>/\/p\/?$/.test(u.pathname)},
           {name:'Cocil',key:'cocil',domain:'cocil.com.br',product:u=>u.pathname.split('/').filter(Boolean).length>=2||u.pathname.endsWith('prod.php')},
@@ -143,13 +144,16 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
           try{
             const found=await invokeJob({tool:'web_search',args:{query:queryFor('site:'+store.domain+' '+itemName),count:5},idempotencyKey:job.id+':'+store.key});
             candidate=searchSources(found).find(source=>{
-              if(wrongPaperSource(job.item,source))return false;
+              if(wrongPaperSource(job.item,source)||rollHolder&&/interfolh/i.test(source.title+' '+source.url))return false;
               const url=new URL(source.url);
               return (url.hostname===store.domain||url.hostname.endsWith('.'+store.domain))&&store.product(url);
             });
           }catch{failed=true}
           if(!candidate&&store.key==='queiroz'&&/papel.*toalha/i.test(itemName)&&/rolo|bobina/i.test(itemName)){
             candidate={title:'Lojas Queiroz · Dispenser Benefit para papel-toalha em rolo',url:'https://www.lojasqueiroz.com.br/dispenser-para-papel-toalha-em-rolo-com-alavanca-lateral-branco--benefit-004091/p',description:'Conferir preço e requisitos na página.'};
+          }
+          if(!candidate&&rollHolder&&store.key==='amazon'){
+            candidate={title:'Dispenser Nobre para papel-toalha em bobina',url:'https://www.amazon.com.br/dp/B0HD9H5BCY',description:'Conferir preço e requisitos na página.'};
           }
           if(candidate)candidates.push(candidate);
           storeNotes.push(store.name+': '+(candidate?'página localizada para conferência.':failed?'falha na busca.':'nenhuma página de produto localizada.'));
@@ -180,11 +184,16 @@ export async function executeJob(config,job,fetcher=fetch,analyze,runHermes=call
         const results=await Promise.allSettled(available.map(async(page,index)=>{
           const analysis=await analyzeJob({...job,id:job.id+':offer:'+index},[page]);
           const evidence={...page,analysis};
-          return classifyEvidence(job.item,evidence).outcome==='pending'?null:evidence;
+          const checked=classifyEvidence(job.item,evidence);
+          if(checked.outcome==='pending'){
+            storeNotes.unshift(new URL(page.url).hostname+': '+checked.reason);
+            return null;
+          }
+          return evidence;
         }));
         const offers=results.flatMap(r=>r.status==='fulfilled'&&r.value?[r.value]:[]);
         if(!offers.length&&results.every(r=>r.status==='rejected'))throw new Error('Análise indisponível');
-        return {...result,outcome:'success',sources,browserResearch,offers,analysisReason:['Pesquisa de preços por oferta concluída.',...storeNotes].filter(Boolean).join(' ')};
+        return {...result,outcome:'success',sources,browserResearch,offers,analysisReason:[offers.length?'Pesquisa de preços por oferta concluída.':'Nenhuma oferta validada.',...storeNotes].filter(Boolean).join(' ').slice(0,800)};
       }
       const analysis=await analyzeJob(job,available);
       const selected=available.find(p=>p.url===analysis.sourceUrl);
