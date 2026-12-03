@@ -10,7 +10,7 @@ const [layout,appearance,accents,redesign,history]=await Promise.all([
 ]);
 
 assert.ok(layout.indexOf('import "./redesign.css"')>layout.indexOf('import "./budget.css"'),'redesign styles must load after existing styles');
-assert.equal([...accents.matchAll(/id:'([^']+)'/g)].length,11,'all eleven accent choices must remain available');
+assert.equal([...accents.matchAll(/id:'([^']+)'/g)].length,17,'six palettes and eleven legacy accents must remain available');
 for(const token of ['--ui-radius','--ui-shadow','--ui-control-height','--ui-sidebar-compact','--ui-sidebar-expanded'])assert.ok(redesign.includes(token),`missing design token ${token}`);
 for(const selector of [':focus-visible','.button','.panel','input,textarea,select','.table-scroll','.badge','dialog','.alert'])assert.ok(redesign.includes(selector),`missing shared component rule ${selector}`);
 for(const selector of ['.page-heading','.metrics','.overview-grid','.filters','.supplier-grid','.integration-banner','.empty','.page-actions'])assert.ok(redesign.includes(selector),`missing primary screen rule ${selector}`);
