@@ -821,3 +821,7 @@ Branch codex/compras, implementação b0ffa69. API de dados, painel e notificaç
 ## Consulta em loja local sem link
 
 Branch codex/compras, implementação 7782482. Revisão manual da estimativa por item com seleção de fonte local. Alterados modelo, linhas de estimativa, formulário e teste de integração com D1 local. Sem migração.
+
+## Menu lateral no tema escuro
+
+Branch codex/compras, implementação 581af1c. Ajustados os estilos compartilhados do menu e o teste das paletas existentes. Build e testes de estilos e navegação aprovados. Sem migração.
