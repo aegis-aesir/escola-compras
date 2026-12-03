@@ -1,5 +1,10 @@
 # Ponte de Compras no CT 105
 
+## Ponte e WhatsApp no Hermes (CT 104) — 30/11/2026
+
+Esta seção prevalece sobre as menções anteriores a OpenClaw/CT 105 como local da ponte e do WhatsApp. A pedido do usuário (30/11/2026), o perfil **Operacional do Hermes** assumiu pesquisa e estimativas (o perfil `pesquisa-web` foi excluído) e o WhatsApp 7107. A ponte de estimativas roda no **CT 104** como `ceea-compras-operacional.service` (`/opt/ceea-compras/bridge`, executor `ponte-operacional.mjs`, ambiente `/etc/ceea-compras/bridge.env`, sem chave de envio ligada), chamando a pesquisa por item (`hermes-item-v1`, desde 2026.12.03.1) pelo socket `ceea-pesquisa.socket` (limite 535 s). A ponte `ceea-compras-bridge` e o gateway OpenClaw do **CT 105 ficam parados**; não reativá-los. O gateway WhatsApp do Hermes é processo separado da ponte: atualizar a ponte reinicia só `ceea-compras-operacional.service`. Backups de publicação em `/root/ceea-backups/` de cada CT.
+
+
 O gateway do OpenClaw no contêiner usa o endereço local `127.0.0.1:18789`.
 Instale a pasta versionada `integrations/openclaw/` em `/opt/ceea-compras/bridge`, com os arquivos pertencendo ao root. Instale `ceea-compras-bridge.service` em `/etc/systemd/system/`. Valide com `systemd-analyze verify /etc/systemd/system/ceea-compras-bridge.service`.
 

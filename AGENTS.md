@@ -1,5 +1,9 @@
 # Colégio Estrelas — instruções para continuar o projeto
 
+## Ponte e WhatsApp no Hermes (CT 104) — 30/11/2026
+
+Esta seção prevalece sobre as menções anteriores a OpenClaw/CT 105 como local da ponte e do WhatsApp. A pedido do usuário (30/11/2026), o perfil **Operacional do Hermes** assumiu pesquisa e estimativas (o perfil `pesquisa-web` foi excluído) e o WhatsApp 7107. A ponte de estimativas roda no **CT 104** como `ceea-compras-operacional.service` (`/opt/ceea-compras/bridge`, executor `ponte-operacional.mjs`, ambiente `/etc/ceea-compras/bridge.env`, sem chave de envio ligada), chamando a pesquisa por item (`hermes-item-v1`, desde 2026.12.03.1) pelo socket `ceea-pesquisa.socket` (limite 535 s). A ponte `ceea-compras-bridge` e o gateway OpenClaw do **CT 105 ficam parados**; não reativá-los. O gateway WhatsApp do Hermes é processo separado da ponte: atualizar a ponte reinicia só `ceea-compras-operacional.service`. Backups de publicação em `/root/ceea-backups/` de cada CT.
+
 ## WhatsApp selecionado e pesquisa — 17/11/2026
 
 Esta regra substitui as descrições anteriores de captura geral e pesquisa pelo coordinator: pesquisa web/fornecedores/estimativas usam `pesquisa-web`; WhatsApp continua em `operacional`, número exato `+559292017107`, sem reativar `default`. O hook de recebimento não captura conversas. Importar somente mensagens/anexos indicados individualmente pelo usuário, no protocolo `selected-message-v1`, antes de persistir no sistema; nunca liberar um contato inteiro nem reaproveitar backlog legado automaticamente. Vínculo e extração geram proposta preliminar; Master/ADM confere e confirma sob as validações existentes, preservando histórico e idempotência. Consulte `docs/modulos/compras/WHATSAPP-SELECIONADO.md`. O gateway e as tarefas da ponte foram encontrados parados por ordem do usuário em outro chat; a implementação não autoriza reativá-los nem enviar mensagens reais para testes.
