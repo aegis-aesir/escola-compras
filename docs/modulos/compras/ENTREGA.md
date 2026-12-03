@@ -817,3 +817,7 @@ Aparência inspirada no T3 Code · codex/compras 8bd66db. Alterações em app/ap
 ## Rascunhos recorrentes no recebimento
 
 Branch codex/compras, implementação b0ffa69. API de dados, painel e notificações. Um rascunho por pedido recorrente recebido, com aviso ao autor. Validados tipos, build, fluxo, recorrência e notificações. Sem migração. Publicação pendente.
+
+## Consulta em loja local sem link
+
+Branch codex/compras, implementação 7782482. Revisão manual da estimativa por item com seleção de fonte local. Alterados modelo, linhas de estimativa, formulário e teste de integração com D1 local. Sem migração.
