@@ -813,3 +813,7 @@ Sem migração. Ativação pendente de integração/publicação pelo coordenado
 Publicação 2026.12.03.1 (03/12/2026) · main 2a87a68. Sites deploy appgdep_6b1174dcd7c48191a6b859d80c13ef1f às 13:56 UTC. CT104: Hermes e ponte `ceea-compras-operacional.service` atualizados, reinício 13:54:16 UTC, primeiro ciclo OK 13:54:22 UTC, envio desligado, gateway WhatsApp com o mesmo PID; CT105 permanece parado. Backups em /root/ceea-backups/2026.12.03.1-20261203T125555Z/. Credencial TinyFish ainda não disponível ao serviço.
 
 Aparência inspirada no T3 Code · codex/compras 8bd66db. Alterações em app/appearance.ts, app/appearance-control.tsx e app/appearance.css. Preferências antigas e inicialização nos dois modos validadas; TypeScript e build passaram. Sem migração. Publicação pendente.
+
+## Rascunhos recorrentes no recebimento
+
+Branch codex/compras, implementação b0ffa69. API de dados, painel e notificações. Um rascunho por pedido recorrente recebido, com aviso ao autor. Validados tipos, build, fluxo, recorrência e notificações. Sem migração. Publicação pendente.
