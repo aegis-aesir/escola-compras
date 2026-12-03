@@ -829,3 +829,7 @@ Branch codex/compras, implementação 581af1c. Ajustados os estilos compartilhad
 ### Estimativas com GPT-6.2 Astra e fontes indicadas pelo setor
 
 Branch codex/compras, e4c89c1. CT 104 atualizado para openai-codex/gpt-6.2-astra na pesquisa de compras. Chamada de análise validada pelo socket com anúncio fictício. Transporte de referências por item instalado na ponte. A emissão das referências pelo Site aguarda publicação. Sem migração. Arquivos compartilhados em lib/integrations.ts, integrations/hermes e integrations/openclaw/hermes-research.mjs. TypeScript, workflow, seis testes Python e sete testes de transporte passaram.
+
+### Prioridade de lojas na pesquisa de informática
+
+Hermes no CT 104 classifica cada produto e consulta os domínios oficiais da Infostore e da Truedata antes da busca geral de informática. Uma oferta verificada encerra a pesquisa local. Referências de outros sites entram na rodada seguinte quando necessária. Validado com sete testes Python, incluindo tinta de impressora com e sem oferta local. Atualização do executor sem migração nem publicação do Site.
