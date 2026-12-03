@@ -43,6 +43,7 @@ export default function Dashboard(){
  const [data,setData]=useState<Snapshot|null>(null),[view,setView]=useState<DashboardView>('overview'),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[search,setSearch]=useState(''),[filter,setFilter]=useState('all'),[modal,setModal]=useState<'request'|'supplier'|null>(null),[selected,setSelected]=useState<string|null>(null),[quoteFor,setQuoteFor]=useState<string|null>(null),[messageFor,setMessageFor]=useState<string|null>(null),[decision,setDecision]=useState<{action:string;quoteId?:string}|null>(null);
  const [estimateNotice,setEstimateNotice]=useState<string|null>(null);
  async function openNotice(item:PurchaseNotice){
+  if(item.kind==='recurring'){setEditing(null);setSelected(null);setModal('request');return}
   const latest=await loadDashboard();
   if(!latest?.requests.some(request=>request.id===item.requestId))throw new Error('Pedido indisponível.');
   setEstimateNotice(item.kind==='estimate'?item.requestId:null);

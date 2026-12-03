@@ -48,8 +48,8 @@ export default function NotificationCenter({onOpen}:{onOpen:(item:PurchaseNotice
     {!visible.length&&!error&&<p role="status">{!loaded?'Carregando notificações…':archived?'Nenhuma notificação arquivada.':'Nenhuma notificação não lida.'}</p>}
     {visible.map(item=><article key={item.id} className="purchase-notice">
       <small>{item.isRead?'Lida':'Não lida'} · {new Date(item.at).toLocaleString('pt-BR',{timeZone:'America/Manaus'})}</small>
-      <h3>{item.kind==='estimate'?'Resultado da pesquisa':item.kind==='reply'?'Setor respondeu':'Complementação solicitada'} · {item.title}</h3>
-      <p>{item.action}</p><div className="notice-actions"><button className="button secondary" type="button" disabled={busy} onClick={()=>void readNotice(item,true)}>{item.kind==='estimate'?'Ver estimativa':'Abrir solicitação'}</button>
+      <h3>{item.kind==='recurring'?'Rascunho para o próximo ciclo':item.kind==='estimate'?'Resultado da pesquisa':item.kind==='reply'?'Setor respondeu':'Complementação solicitada'} · {item.title}</h3>
+      <p>{item.action}</p><div className="notice-actions"><button className="button secondary" type="button" disabled={busy} onClick={()=>void readNotice(item,true)}>{item.kind==='recurring'?'Ver rascunhos':item.kind==='estimate'?'Ver estimativa':'Abrir solicitação'}</button>
       {!item.isRead&&<button className="button secondary" type="button" disabled={busy} onClick={()=>void readNotice(item,false)}><Archive size={16} aria-hidden="true"/>Marcar como lida e arquivar</button>}</div>
     </article>)}</div>
   </dialog></>;

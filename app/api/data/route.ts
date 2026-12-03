@@ -1,3 +1,4 @@
+import {recurringDraftValues} from '../../recurring-draft';
 import {normalizeContactPhone} from '../../../integrations/openclaw/contact-phone.mjs';
 import {consolidateDeferredDrafts} from '../../../lib/deferred-requests';
 import {saveAgendaContact} from '../../../lib/contact-agenda';
@@ -221,8 +222,21 @@ export async function POST(req:Request){try{
   }
   if(kind==='request'&&!archiveAction&&closedBudgetMonth(budgetRecords,budgetMonth(data)))throw new AppError('O mês está fechado. Reabra antes de alterar.');
   const openMonthGuard=" AND NOT EXISTS(SELECT 1 FROM records AS closing WHERE closing.kind='budget_closing' AND json_extract(closing.data,'$.month')=? AND json_extract(closing.data,'$.status')='Concluído')";
+  const draftValues=b.action==='received'&&data.status==='received'&&!old.recurringDraftId
+    ?recurringDraftValues(data,all.filter(r=>r.kind==='request')):null;
+  const draftId=draftValues?crypto.randomUUID():undefined;
+  if(draftId)data.recurringDraftId=draftId;
   const write=old?db.prepare('UPDATE records SET kind=?,data=?,version=version+1 WHERE id=? AND version=?'+(kind==='request'&&!archiveAction?openMonthGuard+openMonthGuard:'')).bind(kind,JSON.stringify(data),id,old.version,...(kind==='request'&&!archiveAction?[budgetMonth(old)||'',budgetMonth(data)||'']:[])):db.prepare('INSERT INTO records (id,kind,data,version) SELECT ?,?,?,1'+(kind==='request'?' WHERE NOT EXISTS(SELECT 1 FROM records AS closing WHERE closing.kind=\'budget_closing\' AND json_extract(closing.data,\'$.month\')=? AND json_extract(closing.data,\'$.status\')=\'Concluído\')':'')).bind(id,kind,JSON.stringify(data),...(kind==='request'?[budgetMonth(data)||'']:[]));
   const log=db.prepare('INSERT INTO audit (id,entity,actor,action,at) SELECT ?,?,?,?,? WHERE changes()=1').bind(crypto.randomUUID(),id,me.name,action,now);
-  const result=await db.batch([write,log]);if(result[0].meta.changes!==1)throw new AppError('Outra pessoa atualizou este registro ou o mês foi fechado. Recarregue a página.',409);
+  const statements=[write,log];
+  if(draftValues&&draftId){
+    const draft={authorId:data.authorId,authorName:data.authorName,authorDepartment:data.department,status:'draft',
+      recurringFromId:id,values:draftValues,updatedAt:now};
+    statements.push(db.prepare("INSERT INTO records(id,kind,data,version) SELECT ?,'request_draft',?,1 WHERE changes()=1")
+      .bind(draftId,JSON.stringify(draft)));
+    statements.push(db.prepare("INSERT INTO audit(id,entity,actor,action,at) SELECT ?,?,?,'Rascunho recorrente disponível em Meus rascunhos para revisar e enviar.',? WHERE changes()=1")
+      .bind(crypto.randomUUID(),id,me.name,now));
+  }
+  const result=await db.batch(statements);if(result[0].meta.changes!==1)throw new AppError('Outra pessoa atualizou este registro ou o mês foi fechado. Recarregue a página.',409);
   return Response.json({ok:true,id});
 }catch(e){return fail(e)}}

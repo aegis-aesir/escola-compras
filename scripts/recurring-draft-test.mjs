@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+await build({entryPoints:['app/recurring-draft.ts'],outfile:'outputs/recurring-draft-test.mjs',bundle:true,platform:'node',format:'esm'});
+const {recurringDraftValues}=await import('../outputs/recurring-draft-test.mjs');
+const item={name:'Papel toalha',quantity:5,unit:'rolo',spec:'',estimatedUnitPrice:50};
+const source={id:'a',authorId:'user',department:'Limpeza',title:'Reposição',reason:'Consumo',items:[item],
+  form:{kind:'monthly',fields:{referenceMonth:'2026-12',stockVerified:true,classification:'Prevista recorrente'}}};
+const draft=recurringDraftValues(source,[]);
+assert.equal(draft.items[0].quantity,5);
+assert.equal(draft.items[0].estimatedUnitPrice,undefined);
+assert.equal(draft.fields.stockVerified,undefined);
+assert.equal(draft.fields.referenceMonth,undefined);
+const previous={...source,id:'b',status:'received',form:{kind:'monthly',fields:{referenceMonth:'2026-11'}}};
+source.form.fields.classification='Prevista pontual';
+assert.equal(recurringDraftValues(source,[previous]),null);
+delete source.form.fields.classification;
+assert.ok(recurringDraftValues(source,[previous]));
+assert.equal(recurringDraftValues(source,[{...previous,department:'Outro'}]),null);
+assert.equal(recurringDraftValues(source,[{...previous,status:'ordered'}]),null);
+console.log('PASS: classificação, histórico de recebimentos e limpeza dos dados do ciclo anterior.');
