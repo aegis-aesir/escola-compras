@@ -26,6 +26,19 @@ class ItemResearchTest(unittest.TestCase):
         self.assertEqual(len(result["offers"]), 2)
         self.assertTrue(all(p["deliveryQuote"] is None for p in result["offers"]))
 
+    def test_sector_listing_checked_before_search(self):
+        url = "https://loja.example/tinta-123"
+        def unavailable(*args):
+            raise RuntimeError("indisponível")
+        def analyze(data):
+            self.assertEqual(data["pages"][0]["url"], url)
+            self.assertEqual(data["item"]["name"], "Tinta 123")
+            return {"status": "verified"}
+        result = research({"key": {}, "item": {"name": "Tinta 123"},
+                           "sectorSources": [{"url": url, "supplier": "Loja"}]},
+                          unavailable, unavailable, lambda url: {"text": "Tinta 123 R$ 39"}, analyze)
+        self.assertEqual([p["url"] for p in result["offers"]], [url])
+
     def test_outage_is_retryable(self):
         def offline(query):
             raise OSError()

@@ -454,7 +454,16 @@ export async function claimJob(db:D1Database,env:IntegrationEnv,now:string,canSe
     if(await update(db,j,next,j.requestId,'Ponte OpenClaw',test?'Teste único autorizado por tarefa, versão, destino e prazo; modelo revisado com histórico':'Processamento da integração iniciado',now,guards,j.manualSelection||test?r.id:j.id)){
       trace('claimed');
       if(estimateProtocol==='hermes-item-v1'&&j.type==='estimate_search'&&j.item){
-        return {...next,version:j.version+1,estimateProtocol,freightSimulation};
+        const sectorSources: {url:string;supplier:string}[]=[];
+        for(const ref of r.form?.references||[]){
+          if(ref.itemIndex!==(j.itemIndex??0)||!URL.canParse(ref.reference))continue;
+          const url=new URL(ref.reference);
+          if(url.protocol!=='https:'||url.username||url.password||url.port||!url.hostname.includes('.')||
+            /(?:^|\.)(?:localhost|local|internal|test|invalid)$|[\d\]]$/.test(url.hostname))continue;
+          if(!sectorSources.some(source=>source.url===url.href))sectorSources.push({url:url.href,supplier:ref.supplier});
+          if(sectorSources.length===5)break;
+        }
+        return {...next,version:j.version+1,estimateProtocol,freightSimulation,sectorSources};
       }
       return {...next,...(j.type==='estimate_search'&&j.item?{query:j.query+' menor preço'+(basicDispenser(j.item,j.researchCriteria)?' acionamento manual -automático -automatica -sensor':'')}:{}),version:j.version+1,...(freightSimulation&&j.item?{marketSearch:[j.researchCriteria?.searchName||j.item.name,basicDispenser(j.item,j.researchCriteria)?'manual -sensor':'','preço loja Manaus',...(isHygieneDispenser(j.item.name)?['('+hygieneStores.map(name=>'"'+name+'"').join(' OR ')+')']:[])].join(' ')}:{}),...(freightSimulation?{freightSimulation}:{})};}
     trace('cas_not_matched');

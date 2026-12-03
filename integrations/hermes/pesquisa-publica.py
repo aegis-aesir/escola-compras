@@ -17,25 +17,24 @@ match = run_path(str(Path(__file__).with_name("product_match.py")))
 
 
 def decide(prompt, payload):
-    from providers import get_provider_profile
-    content = json.dumps(payload, ensure_ascii=False)
-    provider = get_provider_profile("claude-subscription-directsdk-experimental")
-    if provider is None:
-        raise RuntimeError("provedor institucional indisponível")
-    client = provider.create_client(command="/home/agente/.local/bin/claude",timeout=120)
-    try:
-        completion = client.chat.completions.create(model="claude-sonnet-5-5",tools=[],messages=[
-            {"role":"system","content":prompt},{"role":"user","content":content}])
-        message = completion.choices[0].message
-        if getattr(message,"tool_calls",None):
-            raise RuntimeError("chamada de ferramenta recusada")
-        text = message.content or ""
-        start = text.find("{")
-        if start < 0:
-            raise ValueError("Hermes não devolveu o objeto JSON solicitado.")
-        return json.JSONDecoder().raw_decode(text[start:])[0]
-    finally:
-        client.close()
+    from agent.auxiliary_client import call_llm
+    model = "gpt-6.2-astra"
+    route = {}
+    completion = call_llm(
+        provider="openai-codex", model=model, tools=[], timeout=120, route_info=route,
+        messages=[{"role":"system","content":prompt},
+                  {"role":"user","content":json.dumps(payload, ensure_ascii=False)}],
+    )
+    if route.get("provider") != "openai-codex" or route.get("model") != model:
+        raise RuntimeError("Modelo de pesquisa indisponível.")
+    message = completion.choices[0].message
+    if getattr(message,"tool_calls",None):
+        raise RuntimeError("Chamada de ferramenta inesperada.")
+    text = message.content or ""
+    start = text.find("{")
+    if start < 0:
+        raise ValueError("Hermes não devolveu o objeto JSON solicitado.")
+    return json.JSONDecoder().raw_decode(text[start:])[0]
 
 
 def item_provider():
