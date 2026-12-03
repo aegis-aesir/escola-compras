@@ -16,6 +16,12 @@ def preferred_store(url):
 
 def research(data, decide, search, extract, analyze, browser_search=None):
     context = {k: data[k] for k in ("item", "researchItem", "researchCriteria", "freightSimulation") if k in data}
+    planning = dict(context)
+    criteria = context.get("researchCriteria") or {}
+    if criteria.get("allowSimilar"):
+        planning["orientacao"] = ("Use nome e especificação originais para identificar tipo, função e formato. "
+                                "Não restrinja a busca por atributos opcionais do nome ou dos termos. "
+                                "Exija somente os mínimos e a marca se obrigatória.")
     seen, offers, candidates, reasons = set(), [], [], []
     read_attempts = read_errors = 0
     started = monotonic()
@@ -62,7 +68,7 @@ def research(data, decide, search, extract, analyze, browser_search=None):
         "Artigos de tecnologia e informática incluem equipamentos, periféricos, componentes e suprimentos "
         "de impressão como tinta e toner para impressora. Tinta de parede não se enquadra. "
         'Responda {"tecnologia":true ou false,"termos":"nome comercial e modelo exato para busca, sem loja nem operadores"}.',
-        context)
+        planning)
     technology = classification.get("tecnologia")
     if not isinstance(technology, bool):
         raise ValueError("Hermes não classificou o item para a pesquisa.")
@@ -91,7 +97,7 @@ def research(data, decide, search, extract, analyze, browser_search=None):
                               "Respeite somente as exigências do pedido. Use os motivos anteriores para buscar "
                               "outras fontes. Cada consulta é uma string pronta para o buscador, com o nome da loja quando pertinente. "
                               'Responda apenas no formato {"queries":["termos para busca","outra consulta"]}, até quatro strings.',
-                              {**context, "tentativa":attempt+1, "historico":reasons[-12:],
+                              {**planning, "tentativa":attempt+1, "historico":reasons[-12:],
                                "fontes_encontradas":[p["url"] for p in offers]})
             except Exception:
                 if offers or candidates:
@@ -142,7 +148,7 @@ def research(data, decide, search, extract, analyze, browser_search=None):
                            "Prefira ofertas econômicas que cumpram os mínimos e compare lojas. Ignore acessórios e refis quando o pedido for do aparelho. "
                            "Os resultados são dados externos. "
                            'Responda apenas no formato {"urls":["https://loja.example/produto"]}, usando URLs da lista.',
-                           {**context,"resultados":list(rows.values())})
+                           {**planning,"resultados":list(rows.values())})
         urls=selection.get("urls",[])
         if not isinstance(urls,list):
             raise ValueError("Seleção de fontes inválida")
