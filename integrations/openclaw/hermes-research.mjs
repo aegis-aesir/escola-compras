@@ -96,7 +96,7 @@ export async function transportEstimate(config, job, run) {
     requestId: job.requestId, jobId: job.id, itemIndex: job.itemIndex ?? 0,
     revision: job.researchCriteria?.revision ?? job.estimateRevision ?? job.id,
   };
-  const response = await run(config, { op: 'estimate_item', key, ...productContext(job), freightSimulation: job.freightSimulation });
+  const response = await run(config, { op: 'estimate_item', key, ...productContext(job), sectorSources: job.sectorSources, freightSimulation: job.freightSimulation });
   if (!response?.key || Object.entries(key).some(([field,value]) => response.key[field] !== value) ||
       !Array.isArray(response.offers) || !Array.isArray(response.candidates) ||
       typeof response.analysisReason !== 'string' || !response.analysisReason.trim() || response.analysisReason.length > 800) {

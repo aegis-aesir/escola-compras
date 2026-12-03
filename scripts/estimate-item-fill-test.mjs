@@ -50,6 +50,13 @@ try{
  assert.equal((await post({action:'estimate_item',id:'fill',version:1,entries:[{...fill,researchedOn:'2026-12-30'}]})).status,400,'data futura recusada');
  assert.equal((await post({action:'estimate_item',id:'fill',version:1,entries:[{...fill,itemIndex:0}]})).status,409,'preço automático permanece');
  assert.equal((await post({action:'estimate_item',id:'fill',version:1,entries:[{...fill,itemIndex:7}]})).status,400,'item inexistente');
+ await put({...base,id:'local'});
+ const localEntry={...fill,localSource:true,sourceUrl:''};
+ assert.equal((await post({action:'estimate_item',id:'local',version:1,entries:[{...localEntry,sourceName:''}]})).status,400);
+ assert.equal((await post({action:'estimate_item',id:'local',version:1,entries:[localEntry]})).status,200);
+ const localLine=(await read('local')).estimate.lines.find(l=>l.kind==='product'&&l.itemIndex===2);
+ assert.equal(localLine.localSource,true);
+ assert.equal(localLine.sourceName,fill.sourceName);
  // A estimativa manual tudo ou nada não substitui mais uma estimativa por item.
  const legacyBody={action:'estimate',id:'fill',version:1,data:{references:items.map(()=>({unitPrice:1,sourceName:'Fonte',sourceUrl:'https://example.com/x',researchedOn:'2026-11-26'})),freight:0,notes:'Tentativa de substituir tudo.'}};
  assert.equal((await post(legacyBody)).status,409,'formulário tudo ou nada recusado sobre estimativa por item');

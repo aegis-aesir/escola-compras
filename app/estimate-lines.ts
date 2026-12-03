@@ -19,6 +19,7 @@ export type EstimateLine={
   value:number|null;
   origin:EstimateOrigin;
   sourceName?:string;
+  localSource?:boolean;
   sourceUrl?:string;
   researchedOn?:string;
   // Motivo da marca a conferir ou da pendência.
@@ -126,7 +127,7 @@ export function reduceEstimate(e:Estimate,indexes:number[],items:Item[],note:str
 // nos itens sem valor automático — pendência, valor manual a corrigir ou a conferir
 // (substituição, ticket 05). Linhas automáticas e aceitas permanecem como estão.
 export const estimateEditableOrigins:EstimateOrigin[]=['pending','manual','to_check'];
-export type EstimateItemEntry={itemIndex:number;unitPrice:number;sourceName:string;sourceUrl:string;researchedOn:string};
+export type EstimateItemEntry={itemIndex:number;unitPrice:number;sourceName:string;localSource?:boolean;sourceUrl:string;researchedOn:string};
 export class EstimateEditError extends Error {constructor(message:string,public status=400){super(message)}}
 // Aceitar um valor a conferir (ticket 05): a linha passa a accepted em nome de quem aceitou,
 // mantendo valor, fonte e motivo. Só linhas to_check podem ser aceitas.
@@ -148,7 +149,7 @@ export function fillEstimateItems(r:Pick<Purchase,'items'|'estimate'>,entries:Es
     if(!r.items[entry.itemIndex])throw new EstimateEditError('Item inexistente nesta solicitação.');
     const at=lines.findIndex(l=>l.kind==='product'&&l.itemIndex===entry.itemIndex),previous=lines[at];
     if(previous&&!estimateEditableOrigins.includes(previous.origin))throw new EstimateEditError(`O preço automático de ${r.items[entry.itemIndex].name} permanece. Informe preço só nos itens com pendência.`,409);
-    const line:EstimateLine={kind:'product',itemIndex:entry.itemIndex,value:entry.unitPrice,origin:'manual',sourceName:entry.sourceName,sourceUrl:entry.sourceUrl,researchedOn:entry.researchedOn,author:actor,at:now};
+    const line:EstimateLine={kind:'product',itemIndex:entry.itemIndex,value:entry.unitPrice,origin:'manual',sourceName:entry.sourceName,...(entry.localSource?{localSource:true}:{}),sourceUrl:entry.sourceUrl,researchedOn:entry.researchedOn,author:actor,at:now};
     const before=previous||{kind:'product',itemIndex:entry.itemIndex,value:null,origin:'pending',at:e.recordedAt};
     if(at<0)lines.push(line);else lines[at]=line;
     edits.push({itemIndex:entry.itemIndex,actor,at:now,previous:before,line});
