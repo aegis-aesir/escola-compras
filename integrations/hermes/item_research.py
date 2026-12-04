@@ -17,13 +17,48 @@ def preferred_store(url, domains):
 
 
 def research(data, decide, search, extract, analyze, browser_search=None, catalog_search=None):
-    context = {k: data[k] for k in ("item", "researchItem", "researchCriteria", "freightSimulation") if k in data}
+    criteria = data.get("researchCriteria") or {}
+    name = (criteria.get("searchName") or "").strip()
+    minimum = (criteria.get("minimumRequirements") or "").strip()
+    if not name or not minimum:
+        raise ValueError("Preencha a descrição e os requisitos mínimos nos critérios da pesquisa.")
+    reference = (criteria.get("brandModel") or "").strip()
+    passes = [(reference, False)]
+    if criteria.get("allowSimilar"):
+        passes.append(("", True))
+    results, errors = [], []
+    for brand, similar in passes:
+        item = {k: data["item"][k] for k in ("quantity","unit","category","subscription") if k in data["item"]}
+        item.update(name=name, spec=minimum, brand=brand)
+        selected = {"searchName":name, "minimumRequirements":minimum, "brandModel":brand,
+                    "brandPolicy":"reference" if similar else "required", "allowSimilar":similar,
+                    "authorizedSites":criteria.get("authorizedSites")}
+        terms = " ".join(dict.fromkeys(part for part in (name,brand,minimum) if part))
+        try:
+            results.append(research_pass({**data,"item":item,"researchItem":item,"researchCriteria":selected},
+                                         decide, search, extract, analyze, browser_search, catalog_search, terms))
+        except RuntimeError as exc:
+            errors.append(str(exc))
+    if not results:
+        raise RuntimeError("; ".join(errors))
+    seen = set()
+    merged = {"key":data["key"]}
+    for field in ("offers","candidates"):
+        rows = []
+        for result in results:
+            for row in result[field]:
+                if row["url"] not in seen:
+                    rows.append(row)
+                    seen.add(row["url"])
+        merged[field] = rows[:5-len(merged.get("offers",[]))]
+    merged["analysisReason"] = " ".join(dict.fromkeys([r["analysisReason"] for r in results]+errors))[:800]
+    return merged
+
+
+def research_pass(data, decide, search, extract, analyze, browser_search=None, catalog_search=None, terms=None):
+    context = {k:data[k] for k in ("item","researchItem","researchCriteria","freightSimulation") if k in data}
     planning = dict(context)
     criteria = context.get("researchCriteria") or {}
-    if criteria.get("allowSimilar"):
-        planning["orientacao"] = ("Use nome e especificação originais para identificar tipo, função e formato. "
-                                "Não restrinja a busca por atributos opcionais do nome ou dos termos. "
-                                "Exija somente os mínimos e a marca se obrigatória.")
     seen, offers, candidates, reasons = set(), [], [], []
     read_attempts = read_errors = 0
     started = monotonic()
@@ -94,8 +129,9 @@ def research(data, decide, search, extract, analyze, browser_search=None, catalo
         rounds.append(("google.com",))
     use_google = "google" in selected and category != "tinta"
     indicated = {url:row for url,row in indicated.items() if preferred_store(url,allowed)}
-    terms = classification.get("termos") or context["item"]["name"]
-    for attempt in range(len(rounds) + (3 if use_google else 0)):
+    configured_terms = terms
+    terms = terms or classification.get("termos") or context["item"]["name"]
+    for attempt in range(len(rounds) + ((1 if configured_terms else 3) if use_google else 0)):
         domains = rounds[attempt] if attempt < len(rounds) else ()
         if attempt and any(p["analysis"]["status"] == "verified" for p in offers):
             break
@@ -111,6 +147,8 @@ def research(data, decide, search, extract, analyze, browser_search=None, catalo
             break
         if domains:
             queries = list(domains)
+        elif configured_terms:
+            queries = [configured_terms]
         else:
             try:
                 plan = decide("Planeje a pesquisa de preço deste item para uma escola em Manaus. "
@@ -131,7 +169,7 @@ def research(data, decide, search, extract, analyze, browser_search=None, catalo
         rows = {}
         def discover(query):
             try:
-                return catalog_search(query, terms[:180]) if domains else None
+                return catalog_search(query, terms) if domains else None
             except Exception:
                 return None
         queries=[q[:500] for q in queries if isinstance(q,str) and q.strip()][:len(domains) or 4]

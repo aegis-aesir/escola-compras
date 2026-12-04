@@ -1,5 +1,5 @@
 import unittest
-from item_research import research as run_research
+from item_research import research_pass as run_research, research as by_criteria
 
 
 def research(data, decide, *args):
@@ -14,6 +14,19 @@ def research(data, decide, *args):
 
 
 class ItemResearchTest(unittest.TestCase):
+    def test_edited_criteria_in_both_passes(self):
+        for similar in (False, True):
+            terms=[]
+            criteria=dict(searchName="kit teclado e mouse",brandModel="Logitech MK120",
+                          minimumRequirements="com fio",allowSimilar=similar,authorizedSites=["infostore.com.br"])
+            def decide(prompt, ctx):
+                self.assertNotIn("INTELBRAS",str(ctx))
+                return {"categoria":"informatica"}
+            by_criteria({"key":{},"item":{"name":"INTELBRAS"},"researchCriteria":criteria},
+                        decide,None,None,None,catalog_search=lambda domain,q: terms.append(q) or [])
+            self.assertEqual(terms,["kit teclado e mouse Logitech MK120 com fio"]+
+                             (["kit teclado e mouse com fio"] if similar else []))
+
     def test_incompatible_refill_triggers_new_search(self):
         queries = []
         def decide(prompt, context):
