@@ -10,7 +10,7 @@ import {primaryNavigationForRole,primaryParentView,processViewLabel,type Process
 import type {Member} from './model';
 
 export type DashboardView=ProcessView;
-const navigationIcons:Record<DashboardView,LucideIcon>={overview:LayoutDashboard,requests:ClipboardList,analysis:ClipboardCheck,estimates:Search,general_approval:CircleCheck,quotes:Scale,execution:PackageCheck,budget:FileText,suppliers:Store,whatsapp:MessageCircle,archives:Archive,drafts:ClipboardList,settings:Settings2};
+const navigationIcons:Record<DashboardView,LucideIcon>={all_requests:ClipboardList,overview:LayoutDashboard,requests:ClipboardList,analysis:ClipboardCheck,estimates:Search,general_approval:CircleCheck,quotes:Scale,execution:PackageCheck,budget:FileText,suppliers:Store,whatsapp:MessageCircle,archives:Archive,drafts:ClipboardList,settings:Settings2};
 
 type Props={
   view:DashboardView;

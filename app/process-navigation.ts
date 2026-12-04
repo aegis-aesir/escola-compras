@@ -1,6 +1,6 @@
 import type {Member,Purchase} from './model';
 
-export type ProcessView='archives'|'drafts'|'budget'|'overview'|'analysis'|'estimates'|'execution'|'requests'|'general_approval'|'quotes'|'suppliers'|'whatsapp'|'settings';
+export type ProcessView='all_requests'|'archives'|'drafts'|'budget'|'overview'|'analysis'|'estimates'|'execution'|'requests'|'general_approval'|'quotes'|'suppliers'|'whatsapp'|'settings';
 export type PrimaryNavigationItem={id:ProcessView;label:string};
 export type ContextualNavigationItem={view:ProcessView;label:string};
 
@@ -16,7 +16,7 @@ const administrativeSteps:PrimaryNavigationItem[]=[
 ];
 
 const labels:Record<ProcessView,string>={
-  overview:'Dashboard',requests:'Solicitação',analysis:'Análise ADM',estimates:'Estimativa',general_approval:'Aprovação Diretoria',quotes:'Cotação',execution:'Execução',budget:'Resumo Mensal',suppliers:'Agenda de contatos',whatsapp:'Agente WhatsApp',archives:'Solicitações e rascunhos',drafts:'Solicitações e rascunhos',settings:'Configurações',
+  all_requests:'Todas as solicitações',overview:'Dashboard',requests:'Solicitação',analysis:'Análise ADM',estimates:'Estimativa',general_approval:'Aprovação Diretoria',quotes:'Cotação',execution:'Execução',budget:'Resumo Mensal',suppliers:'Agenda de contatos',whatsapp:'Agente WhatsApp',archives:'Solicitações e rascunhos',drafts:'Solicitações e rascunhos',settings:'Configurações',
 };
 
 export function primaryNavigationForRole(role:Member['role']):PrimaryNavigationItem[]{
@@ -35,11 +35,11 @@ export function primaryNavigationForRole(role:Member['role']):PrimaryNavigationI
 }
 
 export function allowedViewsForRole(role:Member['role']):ProcessView[]{
-  if(role==='geral')return ['overview','general_approval','budget'];
+  if(role==='geral')return ['overview','general_approval','budget','all_requests'];
   if(role==='solicitante')return ['requests'];
   if(role==='financeiro')return ['budget','requests','execution'];
-  if(role==='admin')return ['overview','budget','requests','analysis','estimates','general_approval','quotes','execution','suppliers','whatsapp','archives','drafts','settings'];
-  return ['overview','budget','requests','analysis','estimates','general_approval','quotes','execution','suppliers','whatsapp'];
+  if(role==='admin')return ['overview','all_requests','budget','requests','analysis','estimates','general_approval','quotes','execution','suppliers','whatsapp','archives','drafts','settings'];
+  return ['overview','all_requests','budget','requests','analysis','estimates','general_approval','quotes','execution','suppliers','whatsapp'];
 }
 
 export function processViewLabel(view:ProcessView,role:Member['role']):string{
@@ -49,6 +49,7 @@ export function processViewLabel(view:ProcessView,role:Member['role']):string{
 
 export function primaryParentView(view:ProcessView):ProcessView{
   if(view==='suppliers'||view==='whatsapp')return 'quotes';
+  if(view==='all_requests')return 'overview';
   if(view==='archives'||view==='drafts')return 'requests';
   return view;
 }
@@ -63,6 +64,7 @@ export function contextualActionsForView(view:ProcessView,role:Member['role']):C
 }
 
 export function requestMatchesView(request:Pick<Purchase,'status'|'archived'|'generalApproval'|'pendingClarification'|'quantityReviewNeeded'|'estimateExecuted'>,view:ProcessView,role:Member['role']):boolean{
+  if(view==='all_requests')return allowedViewsForRole(role).includes(view) && (!request.archived || role==='admin');
   if(view==='archives')return !!request.archived;
   if(request.archived)return false;
   if(role==='financeiro'&&!request.generalApproval)return false;
@@ -74,7 +76,7 @@ export function requestMatchesView(request:Pick<Purchase,'status'|'archived'|'ge
   const estimateDone=request.status==='admin_review' && request.estimateExecuted && !request.pendingClarification && !request.quantityReviewNeeded;
   if(view==='analysis')return !estimateDone && !request.pendingClarification && ['pending','admin_review'].includes(request.status);
   if(view==='estimates')return !request.pendingClarification && (request.status==='estimating'||!!estimateDone);
-  if(view==='general_approval')return request.status==='general_review';
+  if(view==='general_approval')return allowedViewsForRole(role).includes(view) && request.status==='general_review';
   if(view==='quotes')return ['quoting','national'].includes(request.status);
   if(view==='execution')return ['execution','approved','ordered','received'].includes(request.status);
   return false;
