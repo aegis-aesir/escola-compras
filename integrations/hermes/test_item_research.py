@@ -7,7 +7,10 @@ def research(data, decide, *args):
         if prompt.startswith("Classifique"):
             return {"categoria": "outros", "termos":"teste"}
         return decide(prompt, context)
-    return run_research(data, classify_or_decide, *args, catalog_search=lambda *args: [])
+    search, extract, analyze = args
+    data = {**data, "researchCriteria":{"authorizedSites":["amazon.com.br","mercadolivre.com.br","google"]}}
+    return run_research(data, classify_or_decide, search, extract, analyze,
+                        browser_search=lambda q: {"results": search(q)}, catalog_search=lambda *args: [])
 
 
 class ItemResearchTest(unittest.TestCase):
@@ -22,7 +25,7 @@ class ItemResearchTest(unittest.TestCase):
         def search(query):
             queries.append(query)
             hosts = ["refil"] if query == "2" else ["loja-a", "loja-b"]
-            return [{"url":"https://" + host + ".example/item", "title":host} for host in hosts]
+            return [{"url":"https://" + ("mercadolivre.com.br" if host=="loja-b" else "amazon.com.br") + "/" + host, "title":host} for host in hosts]
         def analyze(data):
             if data["pages"][0]["title"] == "refil":
                 return {"status":"needs_review", "reason":"É um refil."}
@@ -35,7 +38,7 @@ class ItemResearchTest(unittest.TestCase):
         self.assertTrue(all(p["deliveryQuote"] is None for p in result["offers"]))
 
     def test_sector_listing_checked_before_search(self):
-        url = "https://loja.example/tinta-123"
+        url = "https://amazon.com.br/tinta-123"
         def unavailable(*args):
             raise RuntimeError("indisponível")
         def analyze(data):
@@ -69,7 +72,7 @@ class ItemResearchTest(unittest.TestCase):
                     self.assertCountEqual(catalogs, expected)
                     web.append(query)
                     return {"results":[]}
-                run_research({"key":{}, "item":{"name":"modelo"}}, decide, lambda q: [],
+                run_research({"key":{}, "item":{"name":"modelo"}, "researchCriteria":{"authorizedSites":expected+(["google"] if fallback else [])}}, decide, lambda q: [],
                              lambda url: opened.append(url) or {"text":"anúncio"},
                              lambda data: {"status":"verified" if match else "needs_review"},
                              google, catalog)
@@ -81,7 +84,7 @@ class ItemResearchTest(unittest.TestCase):
         def offline(query):
             raise OSError()
         with self.assertRaises(RuntimeError):
-            research({"item":{}}, lambda *args:{"queries":["teste"]}, offline, None, None)
+            research({"item":{"name":"teste"}}, lambda *args:{"queries":["teste"]}, offline, None, None)
 
 
 class StoreBrowserTest(unittest.TestCase):

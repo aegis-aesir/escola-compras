@@ -49,6 +49,12 @@ export function transition(old:Purchase,b:any,me:{role:Member['role'];name:strin
       if(entries.some(x=>x.researchedOn>todayManaus(now)))throw new FlowError('A data de pesquisa não pode estar no futuro.');
       try{
         const filled=fillEstimateItems(old,entries,me.name,now,freightPolicy(old,settings,now));
+        const freight=entries.flatMap(entry=>entry.freight===undefined?[]:[{itemIndex:entry.itemIndex,value:entry.freight,sourceName:entry.sourceName,sourceUrl:entry.sourceUrl}]);
+        if(freight.length){
+          const revised=fillEstimateFreight({...old,estimate:filled.estimate},freight,me.name,now,freightPolicy(old,settings,now));
+          filled.estimate=revised.estimate;
+          filled.edits.push(...revised.edits);
+        }
         data.estimate=filled.estimate;data.estimateEditHistory=[...(old.estimateEditHistory||[]),...filled.edits];
       }catch(error){if(error instanceof EstimateEditError)throw new FlowError(error.message,error.status);throw error}
       action='Revisão da estimativa: preço informado pela diretoria administrativa para '+entries.map(x=>old.items[x.itemIndex].name).join(', ');break;

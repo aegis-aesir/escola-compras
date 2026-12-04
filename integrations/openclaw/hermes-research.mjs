@@ -62,6 +62,7 @@ function productContext(job) {
     item: job.item,
     ...(job.researchItem ? { researchItem: job.researchItem } : {}),
     ...(criteria ? { researchCriteria: {
+      ...(criteria.authorizedSites ? {authorizedSites: criteria.authorizedSites} : {}),
       searchName: criteria.searchName, minimumRequirements: criteria.minimumRequirements,
       allowSimilar: criteria.allowSimilar, brandModel: criteria.brandModel, brandPolicy: criteria.brandPolicy,
     } } : {}),
