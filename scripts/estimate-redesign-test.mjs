@@ -39,7 +39,7 @@ for(const role of ['geral','financeiro','solicitante']){
 const missing=page({...req,estimate:{...estimate,lines:estimate.lines.map(l=>({...l,origin:'pending',value:null}))}},'admin');
 assert.match(missing,/Total parcial da estimativa<\/small><strong>Não informado/);
 const legacy=page({...req,form:undefined,estimate:{...estimate,lines:undefined,freightKnown:false,freight:0,references:[entry]}},'admin');
-assert.ok(legacy.includes('Total parcial da estimativa'));assert.ok(legacy.includes('Detalhamento por loja indisponível'));
+assert.ok(legacy.includes('Total parcial da estimativa'));assert.match(legacy,/Frete para [\s\S]*?<dd>Não informado<\/dd>/);assert.ok(legacy.includes('Detalhamento por loja indisponível'));
 const month=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Manaus'}).format(new Date()).slice(0,7);
 const snapshot={...work('admin'),requests:[{...req,management:{referenceMonth:month}},{...req,id:'second',management:{referenceMonth:month,contractedAmount:0}}]};
 const monthly=renderToStaticMarkup(h(Month,{...options,data:snapshot}));assert.match(monthly,/Total parcial · <!-- -->1<!-- --> de <!-- -->2|Total parcial · 1 de 2/);

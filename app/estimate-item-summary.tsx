@@ -61,7 +61,7 @@ export function EstimateItemSummary({request,estimate,jobs,admin}:{request:Purch
           <div><dt>Valor unitário</dt><dd>{amount(gross)}</dd></div>
           {discount>0&&<div><dt>Desconto do item</dt><dd>{money(discount)}</dd></div>}
           <div><dt>Subtotal dos produtos</dt><dd>{price==null?'Não informado':money(price*item.quantity)}</dd></div>
-          <div><dt>Frete para {item.quantity} {item.unit}</dt><dd>{whole?'Registrado no pedido':freight?.origin==='not_applicable'||item.subscription?'Não se aplica':amount(freight?.value)}</dd></div>
+          <div><dt>Frete para {item.quantity} {item.unit}</dt><dd>{item.subscription||whole?.origin==='not_applicable'||freight?.origin==='not_applicable'?'Não se aplica':whole&&whole.value!=null?'Incluído no frete do pedido':amount(freight?.value)}</dd></div>
         </dl>
         {product?.value!=null&&<Source line={product}/>}
         {!product&&reference&&job?.priceEvidence&&<p className="estimate-source">{job.priceEvidence.title} · {job.researchedAt&&manaus(job.researchedAt)} · {toCheck?'A conferir':'Pesquisado'}</p>}
