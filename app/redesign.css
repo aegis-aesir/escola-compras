@@ -506,3 +506,7 @@ td,td small,.title-link,.member-row,.supplier p,.integration-banner p {overflow-
 
 .approval-estimate {display:grid;gap:4px}
 .approval-estimate strong {font-size:1.35rem;color:var(--accent)}
+
+.dashboard-panels {display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+.dashboard-panels .panel-heading {flex-wrap:wrap;gap:4px 12px}
+.dashboard-panels .text-button {min-height:44px}

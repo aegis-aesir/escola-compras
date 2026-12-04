@@ -847,3 +847,7 @@ Branch `codex/compras`, implementação `cb7c3d9`, base 2026.12.04.5. O cartão 
 ### Pop-ups na pesquisa da Cocil
 
 Branch `codex/compras`. A leitura do catálogo e da oferta usa os controles de fechamento visíveis da newsletter, promoção e faixa de cookies. Links dos componentes promocionais ficam fora dos candidatos. Arquivos em integrations/hermes (catalog_search.py, store_browser.py e store_popups.py). Onze testes Python e simulação local das três camadas passaram; sem migração. Implantação no CT 104 pendente.
+
+### Textos do Dashboard e das filas de Compras
+
+Entrega independente em `codex/compras`, base 2026.12.04.5. Dashboard, resumo mensal e estilos responsivos revisados. Testes de navegação, workflow, TypeScript e build concluídos. Navegador interno com perfil Master fictício e filas vazias em 1280 × 800 e 390 × 844, sem transbordamento horizontal no Dashboard ou nas sete listas verificadas. Sem migração. Publicação pendente.
