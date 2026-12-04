@@ -1,6 +1,6 @@
 'use client';
 import type {EstimateSettingsValue,Snapshot} from './model';
-import {freightPercentLabel} from './estimate-lines';
+import {estimateIcmsSuspended,freightPercentLabel} from './estimate-lines';
 import {brazilStates,currentIcmsTable,icmsRateLabel,icmsTableLabel,originUfs,type IcmsTable} from './estimate-icms';
 import {schoolFreightDestinationLabel} from './school-destination';
 
@@ -24,14 +24,14 @@ export default function EstimateSettingsPanel({data,busy,onSave}:{data:Snapshot;
   const tables=s.icmsTables||[],current=currentIcmsTable(tables,today),latest=[...tables].sort((a,b)=>b.validFrom.localeCompare(a.validFrom))[0];
   const base=latest||suggestedIcmsTable,exceptions=[...(base.exceptions||[]),{label:'',rate:NaN},{label:'',rate:NaN}].slice(0,Math.max(3,(base.exceptions||[]).length+1));
   const enabled=s.icmsEnabled===true;
-  return <section className="panel padded" aria-label="Configuração da estimativa"><h2>Estimativa: CEP, frete e ICMS</h2>
+  return <section className="panel padded" aria-label="Configuração da estimativa"><h2>Estimativa de frete</h2>
     <p className="muted">A pesquisa automática simula o frete na loja onde o preço foi encontrado, até o CEP comercial da escola e com a quantidade pedida. Quando a loja não mostra o frete, o percentual padrão calcula o frete sobre o valor do produto, marcado a conferir. Sem frete da loja e sem percentual, o frete fica pendente e deve ser informado manualmente. Assinaturas digitais não têm frete.</p>
     <p><strong>CEP comercial da escola:</strong> {schoolFreightDestinationLabel} <small className="muted">— fixo no sistema, não editável.</small></p>
     <form key={String(s.freightPercent)} onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const percent=String(f.get('freightPercent')||'').trim();await onSave({action:'estimate_settings',data:percent?{freightPercent:Number(percent.replace(',','.'))}:{}})}}>
       <label className="field"><span>Percentual padrão de frete (%)</span><input name="freightPercent" type="number" min="0" max="100" step="0.01" defaultValue={s.freightPercent??''}/></label>
       <button className="button primary" disabled={busy}>Salvar configuração da estimativa</button>
     </form>
-    <section aria-label="ICMS estimado"><h3>ICMS estimado (diferença de alíquota)</h3>
+    {!estimateIcmsSuspended && <section aria-label="ICMS estimado"><h3>ICMS estimado (diferença de alíquota)</h3>
       <p className="muted">Nas compras de outro estado, a escola paga a diferença de alíquota (DIFAL). O ICMS estimado de cada item é a alíquota interna do Amazonas menos a interestadual da UF de origem, sobre produto + frete. Loja do Amazonas e assinaturas digitais: não se aplica. É referência de custo, não apuração fiscal. Com o cálculo desligado, a linha fica aguardando contador e não impede o envio à Diretoria Geral.</p>
       <p><strong>Cálculo do ICMS:</strong> {enabled?'ligado':'desligado (aguardando contador)'} · {current?'Vigente: '+icmsTableLabel(current):'Nenhuma tabela vigente hoje.'}</p>
       <div className="actions"><button type="button" className="button secondary" disabled={busy||!enabled&&!current} title={!enabled&&!current?'Salve uma tabela vigente antes de ligar.':undefined} onClick={()=>void onSave({action:'icms_settings',data:{enabled:!enabled}})}>{enabled?'Desligar cálculo do ICMS':'Ligar cálculo do ICMS'}</button></div>
@@ -51,7 +51,7 @@ export default function EstimateSettingsPanel({data,busy,onSave}:{data:Snapshot;
         <button className="button primary" disabled={busy}>Salvar tabela de ICMS</button>
       </form>
       {tables.length>0&&<details><summary>Tabelas de ICMS salvas ({tables.length})</summary>{[...tables].reverse().map(t=><div className="source-row" key={t.validFrom}><strong>{icmsTableLabel(t)}{t===current?' · vigente':''}</strong><small>{Object.entries(t.interstate).map(([u,v])=>u+' '+icmsRateLabel(v!)).join(' · ')}{t.exceptions?.length?' · exceções: '+t.exceptions.map(x=>x.label+' '+icmsRateLabel(x.rate)).join(', '):''}</small><small>{t.savedBy} · {when(t.savedAt)}</small></div>)}</details>}
-    </section>
+    </section>}
     {history.length>0&&<details><summary>Histórico da configuração ({history.length})</summary>{history.map((h,k)=><div className="source-row" key={k}><strong>{describe(h.previous)} → {describe(h.next)}</strong><small>{h.actor} · {when(h.at)}</small></div>)}</details>}
   </section>;
 }

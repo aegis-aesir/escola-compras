@@ -14,7 +14,18 @@ export function EstimateMarketRange({estimate,items}:{estimate:EstimateView;item
   }
   return <>
     <span>{enough?'Faixa estimada do pedido: '+money(low)+' a '+money(high):'Faixa indisponível: são necessárias duas ofertas comparáveis por item.'}</span>
-    {enough&&<small>A faixa considera o frete e o ICMS já incluídos na estimativa.</small>}
+    {enough&&<small>A faixa considera o frete já incluído na estimativa.</small>}
+    {products.map(product => {
+      const offers = product.marketOffers?.filter(offer => !offer.excluded);
+      const item = items[product.itemIndex!];
+      if (!item || !offers?.length) return null;
+      return <section key={product.itemIndex}>
+        <b>{item.name}</b>
+        <small>Preços considerados por {item.unit}</small>
+        <ul>{offers.map(offer => <li key={offer.url}><a href={offer.url} target="_blank" rel="noopener noreferrer">{offer.store || offer.title}</a> · {money(offer.price)}</li>)}</ul>
+        {product.value != null && <strong>Referência por {item.unit} · {money(product.value)}</strong>}
+      </section>;
+    })}
     {products.some(p=>p.marketOffers?.length)&&<details><summary>Ofertas usadas, a conferir e excluídas</summary>{products.filter(p=>p.marketOffers?.length).map(p=><section key={p.itemIndex}><b>{items[p.itemIndex!]?.name}</b><small>{p.researchedOn}</small>{p.marketOffers!.map(o=><p key={o.url}><a href={o.url} target="_blank" rel="noopener noreferrer">{o.title}</a> · {o.priceQuote||money(o.price)+' por unidade'} · {o.excluded|| (o.local?'Loja em Manaus':'Localidade não comprovada')}{o.consultedAt&&<small>{o.store} · {new Date(o.consultedAt).toLocaleDateString('pt-BR',{timeZone:'America/Manaus'})} · Frete para a quantidade solicitada: {o.freightAmount==null?'não informado':money(o.freightAmount)} · Prazo: {o.deliveryQuote||'não informado'}</small>}</p>)}</section>)}</details>}
   </>;
 }

@@ -20,6 +20,7 @@ export type EstimateLine={
   origin:EstimateOrigin;
   sourceName?:string;
   localSource?:boolean;
+  unitDiscount?:number;
   sourceUrl?:string;
   researchedOn?:string;
   // Motivo da marca a conferir ou da pendência.
@@ -56,7 +57,7 @@ export type EstimateView={format:'legacy'|'items-v1';lines:EstimateLine[];total:
 const cents=(v:number)=>Math.round(v*100)/100;
 export function estimateLinesTotal(lines:EstimateLine[],items:Pick<Item,'quantity'>[]){
   return cents(lines.reduce((sum,l)=>{
-    if(l.value===null)return sum;
+    if(l.value===null || (estimateIcmsSuspended && l.kind==='icms'))return sum;
     if(l.kind==='product')return sum+(items[l.itemIndex!]?.quantity??0)*l.value;
     return sum+l.value;
   },0));
@@ -127,7 +128,7 @@ export function reduceEstimate(e:Estimate,indexes:number[],items:Item[],note:str
 // nos itens sem valor automático — pendência, valor manual a corrigir ou a conferir
 // (substituição, ticket 05). Linhas automáticas e aceitas permanecem como estão.
 export const estimateEditableOrigins:EstimateOrigin[]=['pending','manual','to_check'];
-export type EstimateItemEntry={itemIndex:number;unitPrice:number;sourceName:string;localSource?:boolean;sourceUrl:string;researchedOn:string};
+export type EstimateItemEntry={unitDiscount?:number;itemIndex:number;unitPrice:number;sourceName:string;localSource?:boolean;sourceUrl:string;researchedOn:string};
 export class EstimateEditError extends Error {constructor(message:string,public status=400){super(message)}}
 // Aceitar um valor a conferir (ticket 05): a linha passa a accepted em nome de quem aceitou,
 // mantendo valor, fonte e motivo. Só linhas to_check podem ser aceitas.
@@ -148,8 +149,9 @@ export function fillEstimateItems(r:Pick<Purchase,'items'|'estimate'>,entries:Es
   for(const entry of entries){
     if(!r.items[entry.itemIndex])throw new EstimateEditError('Item inexistente nesta solicitação.');
     const at=lines.findIndex(l=>l.kind==='product'&&l.itemIndex===entry.itemIndex),previous=lines[at];
-    if(previous&&!estimateEditableOrigins.includes(previous.origin))throw new EstimateEditError(`O preço automático de ${r.items[entry.itemIndex].name} permanece. Informe preço só nos itens com pendência.`,409);
-    const line:EstimateLine={kind:'product',itemIndex:entry.itemIndex,value:entry.unitPrice,origin:'manual',sourceName:entry.sourceName,...(entry.localSource?{localSource:true}:{}),sourceUrl:entry.sourceUrl,researchedOn:entry.researchedOn,author:actor,at:now};
+    const discount=cents(entry.unitDiscount??0);
+    if(discount<0||discount>cents(entry.unitPrice))throw new EstimateEditError('O desconto por unidade deve estar entre zero e o preço unitário.');
+    const line:EstimateLine={kind:'product',itemIndex:entry.itemIndex,value:cents(entry.unitPrice-discount),unitDiscount:discount,marketOffers:previous?.marketOffers,origin:'manual',sourceName:entry.sourceName,...(entry.localSource?{localSource:true}:{}),sourceUrl:entry.sourceUrl,researchedOn:entry.researchedOn,author:actor,at:now};
     const before=previous||{kind:'product',itemIndex:entry.itemIndex,value:null,origin:'pending',at:e.recordedAt};
     if(at<0)lines.push(line);else lines[at]=line;
     edits.push({itemIndex:entry.itemIndex,actor,at:now,previous:before,line});
@@ -167,10 +169,11 @@ export function fillEstimateItems(r:Pick<Purchase,'items'|'estimate'>,entries:Es
 // gravadas antes deste ticket é substituída pelas linhas por item.
 // icms (ticket 08): chave do Master e tabela vigente na data do cálculo (Manaus). Sem icms
 // (chamadas que não conhecem a configuração), as linhas de ICMS ficam como estão.
+export const estimateIcmsSuspended = true;
 export type IcmsPolicy={enabled:boolean;table?:IcmsTable};
 export type FreightPolicy={percent?:number|null;digital?:boolean;icms?:IcmsPolicy};
 const manausDay=(at:string)=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Manaus'}).format(new Date(at));
-export const freightPolicy=(r:Pick<Purchase,'form'>,settings:Pick<Settings,'freightPercent'|'icmsEnabled'|'icmsTables'>|undefined,now:string=new Date().toISOString()):FreightPolicy=>({percent:settings?.freightPercent,digital:r.form?.kind==='digital',icms:{enabled:settings?.icmsEnabled===true,table:currentIcmsTable(settings?.icmsTables,manausDay(now))}});
+export const freightPolicy=(r:Pick<Purchase,'form'>,settings:Pick<Settings,'freightPercent'|'icmsEnabled'|'icmsTables'>|undefined,now:string=new Date().toISOString()):FreightPolicy=>({percent:settings?.freightPercent,digital:r.form?.kind==='digital',icms:{enabled:!estimateIcmsSuspended && settings?.icmsEnabled===true,table:currentIcmsTable(settings?.icmsTables,manausDay(now))}});
 export const freightPercentLabel=(p:number)=>p.toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
 export const freightNoPercentReason='Percentual padrão de frete não configurado pelo Master. Informe o frete manualmente ou peça ao Master para configurar.';
 const percentReason=(product:EstimateLine,percent:number)=>`Frete por percentual — ${product.origin==='manual'?'preço do produto informado manualmente':'loja não exibiu frete'} (${freightPercentLabel(percent)} sobre o valor do produto).`;
@@ -247,7 +250,7 @@ export function fillEstimateFreight(r:Pick<Purchase,'items'|'estimate'|'form'>,e
     const item=r.items[entry.itemIndex];
     if(!item)throw new EstimateEditError('Item inexistente nesta solicitação.');
     const at=lines.findIndex(l=>l.kind==='freight'&&l.itemIndex===entry.itemIndex),previous=lines[at];
-    if(!previous||!estimateEditableOrigins.includes(previous.origin))throw new EstimateEditError(previous?.origin==='not_applicable'?`Frete não se aplica a ${item.name}.`:`O frete de ${item.name} já foi aceito e permanece.`,409);
+    if(!previous||previous.origin==='not_applicable')throw new EstimateEditError(previous?.origin==='not_applicable'?`Frete não se aplica a ${item.name}.`:`O frete de ${item.name} já foi aceito e permanece.`,409);
     const line:EstimateLine={kind:'freight',itemIndex:entry.itemIndex,value:cents(entry.value),origin:'manual',sourceName:entry.sourceName,...(entry.sourceUrl?{sourceUrl:entry.sourceUrl}:{}),author:actor,at:now};
     lines=[...lines];lines[at]=line;
     edits.push({itemIndex:entry.itemIndex,actor,at:now,previous,line,kind:'freight',action:'fill'});
@@ -287,7 +290,7 @@ export function applyFreightPercent(r:Pick<Purchase,'items'|'estimate'|'form'>,a
 // tabela e alíquota não mudam — se mudarem, a linha é recalculada e volta a ser a conferir.
 export const icmsDisabledReason='Cálculo do ICMS desligado pelo Master até a confirmação do contador.';
 export const icmsNoOriginReason='Estado de origem da loja não identificado pela pesquisa. Informe a UF de origem ou o valor do ICMS.';
-export const estimateIcms=(v:EstimateView)=>cents(v.lines.reduce((s,l)=>l.kind==='icms'&&l.value!==null?s+l.value:s,0));
+export const estimateIcms=(v:EstimateView)=>estimateIcmsSuspended?0:cents(v.lines.reduce((s,l)=>l.kind==='icms'&&l.value!==null?s+l.value:s,0));
 type IcmsCalc={line?:EstimateLine;error?:string};
 function icmsCalc(i:number,item:Pick<Item,'quantity'>,lines:EstimateLine[],table:IcmsTable|undefined,uf:Uf,source:'research'|'manual',exception?:string):IcmsCalc{
   const product=lines.find(l=>l.kind==='product'&&l.itemIndex===i),freight=lines.find(l=>l.kind==='freight'&&l.itemIndex===i);
@@ -312,6 +315,7 @@ export function withIcmsLines(lines:EstimateLine[],items:Pick<Item,'quantity'|'s
   const out=lines.filter(l=>!(l.kind==='icms'&&(l.itemIndex===undefined||!items[l.itemIndex])));
   items.forEach((item,i)=>{
     const k=out.findIndex(l=>l.kind==='icms'&&l.itemIndex===i),current=k<0?undefined:out[k];
+    if(estimateIcmsSuspended && current)return;
     const product=out.find(l=>l.kind==='product'&&l.itemIndex===i);
     const manualUf=current?.originStateSource==='manual'&&isUf(current.originState)?current.originState:undefined;
     const uf=manualUf||(current?.purchaseScope==='outside'&&product?.originState==='AM'?undefined:product?.value!=null&&isUf(product.originState)?product.originState:undefined);
@@ -347,7 +351,7 @@ export function withIcmsLines(lines:EstimateLine[],items:Pick<Item,'quantity'|'s
 // não passa a exigi-lo. A decisão da DG em pedidos já enviados não usa esta regra.
 export function estimateIcmsIssues(r:Pick<Purchase,'items'|'estimate'|'form'>,icmsEnabled:boolean):{pending:{itemIndex:number;reason?:string}[];toCheck:{itemIndex:number;reason?:string;value:number}[]}{
   const view=readEstimate(r);
-  if(!icmsEnabled||!view||view.format==='legacy'||r.form?.kind==='digital')return {pending:[],toCheck:[]};
+  if(estimateIcmsSuspended||!icmsEnabled||!view||view.format==='legacy'||r.form?.kind==='digital')return {pending:[],toCheck:[]};
   const pending:{itemIndex:number;reason?:string}[]=[],toCheck:{itemIndex:number;reason?:string;value:number}[]=[];
   r.items.forEach((item,i)=>{
     if(item.subscription)return;
