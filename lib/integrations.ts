@@ -100,7 +100,7 @@ async function researchEstimateItem(db:D1Database,r:Purchase,{index,criteria}:{i
   if(at<0)lines.push(line);else lines[at]=line;
   const next:Purchase={...r,updatedAt:now,estimateCriteria:{...r.estimateCriteria,[index]:saved},
     estimateCriteriaHistory:[...(r.estimateCriteriaHistory||[]),{itemIndex:index,actor,at:now,criteria:saved,previous:savedItemCriteria(r,index),previousEstimate:e}],
-    estimate:estimateFromLines(lines,r.items,{orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},freightPolicy(r,await schoolSettings(db),now)),
+    estimate:estimateFromLines(lines,r.items,{markupPercent:e.markupPercent,orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},freightPolicy(r,await schoolSettings(db),now)),
     estimateEditHistory:[...(r.estimateEditHistory||[]),{itemIndex:index,actor,at:now,previous,line,action:'research'}]};
   if(!await update(db,r,next,r.id,actor,'Revisão da estimativa: nova busca solicitada para '+r.items[index].name.slice(0,300),now))throw new FlowError('Solicitação atualizada ou mês fechado. Recarregue.',409);
   const job=await estimateJob({...next,version:r.version+1},index,'estimate_search',now);
@@ -386,7 +386,7 @@ async function projectItemResearch(db:D1Database,jobs:IntegrationJob[],r:Row<Pur
   }
   if(!selected.length)return;
   const e=r.estimate!;
-  const data:Purchase={...r,updatedAt:now,estimate:estimateFromLines(next,r.items,{orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},freightPolicy(r,settings,now)),estimateEditHistory:[...(r.estimateEditHistory||[]),...edits]};
+  const data:Purchase={...r,updatedAt:now,estimate:estimateFromLines(next,r.items,{markupPercent:e.markupPercent,orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},freightPolicy(r,settings,now)),estimateEditHistory:[...(r.estimateEditHistory||[]),...edits]};
   await update(db,r,data,r.id,'Sistema','Revisão da estimativa: resultado da nova busca de '+edits.map(x=>r.items[x.itemIndex].name).join(', ').slice(0,500)+(edits.some(x=>x.line.value===null)?' (pendência de estimativa)':edits.some(x=>x.line.origin==='to_check')?' (a conferir)':''),now,selected as Row<IntegrationJob>[]);
 }
 export async function tick(db:D1Database,env:IntegrationEnv,now:string) {

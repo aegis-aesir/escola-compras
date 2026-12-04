@@ -54,9 +54,14 @@ export type EstimateLine={
   icmsBasis?:number;
   icmsTableFrom?:string;
 };
-export type EstimateView={orderDiscount?:number;format:'legacy'|'items-v1';lines:EstimateLine[];total:number;freightKnown:boolean;method:'automatic'|'manual';notes:string;recordedAt:string};
+export type EstimateView={markupPercent?:number;orderDiscount?:number;format:'legacy'|'items-v1';lines:EstimateLine[];total:number;freightKnown:boolean;method:'automatic'|'manual';notes:string;recordedAt:string};
 
 const cents=(v:number)=>Math.round(v*100)/100;
+export function markupAmount(base:number,percent=0){return cents(Math.max(0,base)*percent/100)}
+export function adjustedTotal(base:number,discount=0,percent=0){
+  const net=cents(base-discount);
+  return cents(net+markupAmount(net,percent));
+}
 export function estimateLinesTotal(lines:EstimateLine[],items:Pick<Item,'quantity'>[]){
   return cents(lines.reduce((sum,l)=>{
     if(l.value===null || (estimateIcmsSuspended && l.kind==='icms'))return sum;
@@ -81,7 +86,7 @@ export function readEstimate(r:Pick<Purchase,'items'|'estimate'>):EstimateView|u
   const method=e.method==='automatic'?'automatic':'manual';
   if(Array.isArray(e.lines)){
     const freight=e.lines.filter(l=>l.kind==='freight');
-    return {format:'items-v1',lines:e.lines,orderDiscount:e.orderDiscount,total:cents(estimateLinesTotal(e.lines,r.items)-(e.orderDiscount??0)),freightKnown:freight.length>0&&freight.every(l=>l.value!==null||l.origin==='not_applicable'),method,notes:e.notes,recordedAt:e.recordedAt};
+    return {format:'items-v1',lines:e.lines,markupPercent:e.markupPercent,orderDiscount:e.orderDiscount,total:adjustedTotal(estimateLinesTotal(e.lines,r.items),e.orderDiscount,e.markupPercent),freightKnown:freight.length>0&&freight.every(l=>l.value!==null||l.origin==='not_applicable'),method,notes:e.notes,recordedAt:e.recordedAt};
   }
   // O total antigo é o gravado no registro: é o que o painel, o resumo mensal e a
   // Diretoria Geral sempre mostraram.
@@ -107,12 +112,12 @@ export function estimatePendingMessage(r:Pick<Purchase,'items'|'estimate'>){
 // Monta a estimativa no formato por item mantendo os campos antigos coerentes para os
 // consumidores que ainda os leem (resumo mensal, redução de escopo, formulário manual).
 // references só é preenchido, alinhado aos itens, quando todos os produtos têm valor.
-export function estimateFromLines(lines:EstimateLine[],items:Pick<Item,'quantity'|'subscription'>[],base:{orderDiscount?:number;notes:string;recordedAt:string;method:'automatic'|'manual'},policy?:FreightPolicy):Estimate{
+export function estimateFromLines(lines:EstimateLine[],items:Pick<Item,'quantity'|'subscription'>[],base:{markupPercent?:number;orderDiscount?:number;notes:string;recordedAt:string;method:'automatic'|'manual'},policy?:FreightPolicy):Estimate{
   if(policy)lines=withIcmsLines(withFreightLines(lines,items,policy),items,policy);
   const products=items.map((_,i)=>lines.find(l=>l.kind==='product'&&l.itemIndex===i));
   const complete=products.every(l=>l&&l.value!==null);
   const freight=lines.filter(l=>l.kind==='freight');
-  return {...base,lines,total:cents(estimateLinesTotal(lines,items)-(base.orderDiscount??0)),freight:cents(freight.reduce((s,l)=>s+(l.value??0),0)),freightKnown:freight.length>0&&freight.every(l=>l.value!==null||l.origin==='not_applicable'),
+  return {...base,lines,total:adjustedTotal(estimateLinesTotal(lines,items),base.orderDiscount,base.markupPercent),freight:cents(freight.reduce((s,l)=>s+(l.value??0),0)),freightKnown:freight.length>0&&freight.every(l=>l.value!==null||l.origin==='not_applicable'),
     references:complete?products.map(l=>({unitPrice:l!.value!,sourceUrl:l!.sourceUrl||'',sourceName:l!.sourceName||'',researchedOn:l!.researchedOn||base.recordedAt.slice(0,10)})):[]};
 }
 
@@ -142,7 +147,7 @@ export function acceptEstimateItem(r:Pick<Purchase,'items'|'estimate'>,itemIndex
   if(!previous||previous.origin!=='to_check'||previous.value===null)throw new EstimateEditError(`${r.items[itemIndex].name} não tem valor a conferir para aceitar.`,409);
   const line:EstimateLine={...previous,origin:'accepted',author:actor,at:now};
   lines[at]=line;
-  return {estimate:estimateFromLines(lines,r.items,{orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},policy),edit:{itemIndex,actor,at:now,previous,line,action:'accept'}};
+  return {estimate:estimateFromLines(lines,r.items,{markupPercent:e.markupPercent,orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},policy),edit:{itemIndex,actor,at:now,previous,line,action:'accept'}};
 }
 export function fillEstimateItems(r:Pick<Purchase,'items'|'estimate'>,entries:EstimateItemEntry[],actor:string,now:string,policy?:FreightPolicy):{estimate:Estimate;edits:EstimateEdit[]}{
   const e=r.estimate;
@@ -161,7 +166,7 @@ export function fillEstimateItems(r:Pick<Purchase,'items'|'estimate'>,entries:Es
     if(at<0)lines.push(line);else lines[at]=line;
     edits.push({itemIndex:entry.itemIndex,actor,at:now,previous:before,line});
   }
-  return {estimate:estimateFromLines(lines,r.items,{orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},policy),edits};
+  return {estimate:estimateFromLines(lines,r.items,{markupPercent:e.markupPercent,orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},policy),edits};
 }
 
 // Frete estimado (E1, tickets 06 e 07; ADR 0003). O frete de cada item vem da loja onde o
@@ -241,7 +246,7 @@ export function estimateComposition(r:Pick<Purchase,'items'|'estimate'>){
   const view=readEstimate(r);
   if(!view)return undefined;
   const freight=estimateFreight(view),icms=estimateIcms(view);
-  return {products:cents(view.total-freight-icms),freight,icms,total:view.total};
+  return {products:cents(estimateLinesTotal(view.lines,r.items)-freight-icms-(view.orderDiscount??0)),freight,icms,total:view.total};
 }
 
 // Frete manual na revisão (ticket 06): valor da linha de frete do item, com fonte ou
@@ -260,7 +265,7 @@ export function fillEstimateFreight(r:Pick<Purchase,'items'|'estimate'|'form'>,e
     lines=[...lines];lines[at]=line;
     edits.push({itemIndex:entry.itemIndex,actor,at:now,previous,line,kind:'freight',action:'fill'});
   }
-  return {estimate:estimateFromLines(lines,r.items,{orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},policy),edits};
+  return {estimate:estimateFromLines(lines,r.items,{markupPercent:e.markupPercent,orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},policy),edits};
 }
 export function acceptEstimateFreight(r:Pick<Purchase,'items'|'estimate'|'form'>,itemIndex:number,actor:string,now:string,policy:FreightPolicy):{estimate:Estimate;edit:EstimateEdit}{
   const e=r.estimate;
@@ -270,7 +275,7 @@ export function acceptEstimateFreight(r:Pick<Purchase,'items'|'estimate'|'form'>
   if(!previous||previous.origin!=='to_check'||previous.value===null)throw new EstimateEditError(`${r.items[itemIndex].name} não tem frete a conferir para aceitar.`,409);
   const line:EstimateLine={...previous,origin:'accepted',author:actor,at:now};
   lines[at]=line;
-  return {estimate:estimateFromLines(lines,r.items,{orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},policy),edit:{itemIndex,actor,at:now,previous,line,kind:'freight',action:'accept'}};
+  return {estimate:estimateFromLines(lines,r.items,{markupPercent:e.markupPercent,orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},policy),edit:{itemIndex,actor,at:now,previous,line,kind:'freight',action:'accept'}};
 }
 // Recalcula as linhas de frete pelo percentual atual (frete manual e aceito permanecem).
 export function applyFreightPercent(r:Pick<Purchase,'items'|'estimate'|'form'>,actor:string,now:string,policy:FreightPolicy):{estimate:Estimate;edits:EstimateEdit[]}{
@@ -280,7 +285,7 @@ export function applyFreightPercent(r:Pick<Purchase,'items'|'estimate'|'form'>,a
   const lines=withFreightLines(e.lines,r.items,policy).map(l=>l.kind==='freight'&&l.author==='Sistema'&&!e.lines!.includes(l)?{...l,at:now}:l);
   const edits:EstimateEdit[]=lines.filter(l=>l.kind==='freight'&&!e.lines!.includes(l)&&l.itemIndex!==undefined).map(l=>({itemIndex:l.itemIndex!,actor,at:now,previous:e.lines!.find(p=>p.kind==='freight'&&p.itemIndex===l.itemIndex)||{kind:'freight',itemIndex:l.itemIndex,value:null,origin:'pending',at:e.recordedAt},line:l,kind:'freight',action:'freight_percent'}));
   if(!edits.length)throw new EstimateEditError('O frete já está calculado pelo percentual atual.',409);
-  return {estimate:estimateFromLines(withIcmsLines(lines,r.items,policy),r.items,{orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method}),edits};
+  return {estimate:estimateFromLines(withIcmsLines(lines,r.items,policy),r.items,{markupPercent:e.markupPercent,orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method}),edits};
 }
 
 // ICMS estimado (E1, ticket 08; ADR 0003). Premissa do usuário: a escola paga a diferença de
@@ -377,7 +382,7 @@ export function fillEstimateIcms(r:Pick<Purchase,'items'|'estimate'|'form'>,entr
   const e=r.estimate;
   if(!e||!Array.isArray(e.lines))throw new EstimateEditError('O ICMS por item vale para estimativas por item.',409);
   if(!policy.icms?.enabled&&entries.some(entry=>!('purchaseScope' in entry)))throw new EstimateEditError(icmsDisabledReason,409);
-  let lines=estimateFromLines(e.lines,r.items,{orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},policy).lines!;const edits:EstimateEdit[]=[];
+  let lines=estimateFromLines(e.lines,r.items,{markupPercent:e.markupPercent,orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},policy).lines!;const edits:EstimateEdit[]=[];
   for(const entry of entries){
     const item=r.items[entry.itemIndex];
     if(!item)throw new EstimateEditError('Item inexistente nesta solicitação.');
@@ -399,17 +404,17 @@ export function fillEstimateIcms(r:Pick<Purchase,'items'|'estimate'|'form'>,entr
     lines=[...lines];lines[at]=line;
     edits.push({itemIndex:entry.itemIndex,actor,at:now,previous,line,kind:'icms',action:'fill'});
   }
-  return {estimate:estimateFromLines(lines,r.items,{orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},policy),edits};
+  return {estimate:estimateFromLines(lines,r.items,{markupPercent:e.markupPercent,orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},policy),edits};
 }
 export function acceptEstimateIcms(r:Pick<Purchase,'items'|'estimate'|'form'>,itemIndex:number,actor:string,now:string,policy:FreightPolicy):{estimate:Estimate;edit:EstimateEdit}{
   const e=r.estimate;
   if(!e||!Array.isArray(e.lines))throw new EstimateEditError('O aceite vale para estimativas por item.',409);
   if(!r.items[itemIndex])throw new EstimateEditError('Item inexistente nesta solicitação.');
-  const lines=estimateFromLines(e.lines,r.items,{orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},policy).lines!,at=lines.findIndex(l=>l.kind==='icms'&&l.itemIndex===itemIndex),previous=lines[at];
+  const lines=estimateFromLines(e.lines,r.items,{markupPercent:e.markupPercent,orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},policy).lines!,at=lines.findIndex(l=>l.kind==='icms'&&l.itemIndex===itemIndex),previous=lines[at];
   if(!previous||previous.origin!=='to_check'||previous.value===null)throw new EstimateEditError(`${r.items[itemIndex].name} não tem ICMS a conferir para aceitar.`,409);
   const line:EstimateLine={...previous,origin:'accepted',author:actor,at:now};
   lines[at]=line;
-  return {estimate:estimateFromLines(lines,r.items,{orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},policy),edit:{itemIndex,actor,at:now,previous,line,kind:'icms',action:'accept'}};
+  return {estimate:estimateFromLines(lines,r.items,{markupPercent:e.markupPercent,orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},policy),edit:{itemIndex,actor,at:now,previous,line,kind:'icms',action:'accept'}};
 }
 // Recalcula as linhas de ICMS pela chave e pela tabela vigente (usada quando a chave foi
 // ligada ou a tabela mudou depois da estimativa). ICMS manual permanece.
@@ -420,5 +425,5 @@ export function applyIcmsTable(r:Pick<Purchase,'items'|'estimate'|'form'>,actor:
   const lines=withIcmsLines(e.lines,r.items,policy).map(l=>l.kind==='icms'&&!e.lines!.includes(l)?{...l,at:now}:l);
   const edits:EstimateEdit[]=lines.filter(l=>l.kind==='icms'&&!e.lines!.includes(l)&&l.itemIndex!==undefined).map(l=>({itemIndex:l.itemIndex!,actor,at:now,previous:e.lines!.find(p=>p.kind==='icms'&&p.itemIndex===l.itemIndex)||{kind:'icms',itemIndex:l.itemIndex,value:null,origin:'pending',at:e.recordedAt},line:l,kind:'icms',action:'icms_table'}));
   if(!edits.length)throw new EstimateEditError('O ICMS já está calculado pela tabela vigente.',409);
-  return {estimate:estimateFromLines(lines,r.items,{orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method}),edits};
+  return {estimate:estimateFromLines(lines,r.items,{markupPercent:e.markupPercent,orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method}),edits};
 }
