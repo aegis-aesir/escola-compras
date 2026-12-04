@@ -19,11 +19,19 @@ STORES = {
 }
 
 
+class CatalogProducts(list):
+    """Distingue a mensagem explícita da loja de uma lista sem links reconhecidos."""
+    def __init__(self, rows, confirmed_empty=False):
+        super().__init__(rows)
+        self.confirmed_empty = confirmed_empty
+
+
 def search_catalog(domain, terms, browse, decide=None):
     template, selector = STORES[domain]
     query = terms.replace(" ", "-") if domain == "mercadolivre.com.br" else terms
     url = template.format(quote(query, safe=""))
     seen, products = set(), {}
+    confirmed_empty = False
     for _ in range(4):
         seen.add(url)
         try:
@@ -32,6 +40,7 @@ def search_catalog(domain, terms, browse, decide=None):
             if products:
                 break
             raise
+        confirmed_empty = confirmed_empty or page.get("confirmedEmpty") is True
         for row in page.get("rows", []):
             if public_catalog_link(row["url"],domain):
                 products.setdefault(row["url"],row)
@@ -63,7 +72,7 @@ def search_catalog(domain, terms, browse, decide=None):
         if type(i) is not int or not 0<=i<len(links):
             break
         url=links[i]["url"]
-    return list(products.values())
+    return CatalogProducts(products.values(),confirmed_empty and not products)
 
 
 def public_catalog_link(url,domain):
@@ -99,7 +108,9 @@ def read_catalog_page(domain,url,selector,browse):
           links.set(u.href,{url:u.href,title:title.slice(0,180)});
         if(links.size>=100) break;
       }
-      return {rows:Array.from(rows.values()),links:Array.from(links.values())};
+      const empty = document.querySelector('main,[role="main"]')?.innerText || '';
+      const confirmedEmpty = /(?:nenhum(?: produto| resultado) (?:foi )?encontrado|não encontramos (?:nenhum produto|resultados) para)/i.test(empty);
+      return {rows:Array.from(rows.values()),links:Array.from(links.values()),confirmedEmpty};
     })()""".replace("DOMAIN", json.dumps(domain)).replace("SELECTOR", json.dumps(selector)).replace("OVERLAYS", json.dumps(COCIL_OVERLAYS))
     session = "ceea-catalogo-" + sha256(url.encode()).hexdigest()[:12]
     expression = "JSON.stringify(" + read + ")"

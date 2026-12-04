@@ -106,3 +106,20 @@ test('pesquisa por item transporta uma operação e recusa resultado de outra re
   assert.equal((await execute(async (...args) => ({ ...await run(...args), key: { revision:'anterior' } }))).outcome, 'error');
   assert.equal((await execute(async (...args) => ({ ...await run(...args), offers: [{ ...page, analysis:{} }] }))).outcome, 'error');
 });
+
+test('telemetria conserva apenas códigos reconhecidos e vincula o retorno à tentativa', async () => {
+  const config=bridgeConfig({...baseEnv,...on});
+  const task={...job,requestId:'teste',itemIndex:0,researchAttempt:2,estimateProtocol:'hermes-item-v1',
+    researchCriteria:{revision:'v1',authorizedSites:['amazon.com.br']}};
+  const event={at:'2026-12-04T12:00:00Z',round:'exact',store:'amazon.com.br',stage:'open',code:'blocked'};
+  const run=async (_transport,body)=>{
+    assert.equal(body.key.attempt,2);
+    return {key:body.key,retryableFailure:true,offers:[],candidates:[],analysisReason:'Motivo interno.',
+      researchEvents:[{...event,raw:'PRIVATE TEST'},{...event,store:'cocil.com.br'},{...event,stage:'private'}]};
+  };
+  const exec=callback=>executeJob(config,task,()=>assert.fail(),undefined,callback);
+  const result=await exec(run);
+  assert.equal(result.outcome,'error');assert.deepEqual(result.researchEvents,[event]);
+  const stale=await exec(async(...args)=>{const r=await run(...args);return {...r,key:{...r.key,attempt:1}}});
+  assert.equal(stale.researchEvents,undefined);
+});

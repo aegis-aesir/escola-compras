@@ -1,3 +1,4 @@
+import {researchObservationSchema,type ResearchObservation} from '../app/research-events';
 import {basicDispenser,incompatibleDispenser,summarizeMarket,type MarketOffer} from '../app/estimate-market';
 import {classifyEvidence,classifyFreight,reviewCandidate} from '../integrations/openclaw/price-evidence.mjs';
 import {schoolFreightDestination} from '../app/school-destination';
@@ -389,6 +390,12 @@ async function projectItemResearch(db:D1Database,jobs:IntegrationJob[],r:Row<Pur
   const data:Purchase={...r,updatedAt:now,estimate:estimateFromLines(next,r.items,{markupPercent:e.markupPercent,orderDiscount:e.orderDiscount,notes:e.notes,recordedAt:e.recordedAt,method:e.method},freightPolicy(r,settings,now)),estimateEditHistory:[...(r.estimateEditHistory||[]),...edits]};
   await update(db,r,data,r.id,'Sistema','Revisão da estimativa: resultado da nova busca de '+edits.map(x=>r.items[x.itemIndex].name).join(', ').slice(0,500)+(edits.some(x=>x.line.value===null)?' (pendência de estimativa)':edits.some(x=>x.line.origin==='to_check')?' (a conferir)':''),now,selected as Row<IntegrationJob>[]);
 }
+// Event IDs and attempt numbers are assigned by the Site, never by a store or provider.
+function appendResearchEvents(job:IntegrationJob, observations:ResearchObservation[]){
+  const events=job.researchEvents??[], attempt=job.researchAttempt??job.attempts;
+  const first=events.filter(event=>event.attempt===attempt).length;
+  return [...events,...observations.map((event,i)=>({...event,attempt,id:`${job.id}:${attempt}:${first+i+1}`}))].slice(-600);
+}
 export async function tick(db:D1Database,env:IntegrationEnv,now:string) {
   const school=await db.prepare('SELECT data FROM school WHERE id=1').first<{data:string}>();
   if(!school)throw new FlowError('Inicialize a escola pelo painel antes de ativar a ponte.',409);
@@ -403,7 +410,8 @@ export async function tick(db:D1Database,env:IntegrationEnv,now:string) {
   for(const j of await rows<IntegrationJob>(db,jobKind)) {
     if(j.state!=='running'||!j.leaseUntil||j.leaseUntil>now)continue;
     const state=j.type==='whatsapp_quote'?'uncertain':j.attempts>=maxAttempts?'failed':'queued';
-    await update(db,j,{...j,state,leaseToken:undefined,leaseUntil:undefined,nextAttemptAt:now,updatedAt:now,error:'Processamento interrompido; confira o resultado.'},j.requestId,'Sistema','Prazo de processamento da integração expirou',now);
+    const timeoutEvents=j.type==='estimate_search'?{researchEvents:appendResearchEvents(j,[{stage:'execution',code:'timeout',round:'system',at:now}])}:{};
+    await update(db,j,{...j,...timeoutEvents,state,leaseToken:undefined,leaseUntil:undefined,nextAttemptAt:now,updatedAt:now,error:'Processamento interrompido; confira o resultado.'},j.requestId,'Sistema','Prazo de processamento da integração expirou',now);
   }
   await db.prepare('INSERT INTO records (id,kind,data,version) VALUES (?,?,?,1) ON CONFLICT(id) DO UPDATE SET data=excluded.data,version=records.version+1').bind('integration:heartbeat','integration_state',JSON.stringify({lastSeenAt:now})).run();
 }
@@ -440,6 +448,10 @@ export async function claimJob(db:D1Database,env:IntegrationEnv,now:string,canSe
       if(!recipient||normalizeContactPhone(recipient.phone)!==j.target){trace('recipient_changed');continue;}
     }
     const next={...j,state:'running' as const,attempts:j.attempts+1,leaseToken:crypto.randomUUID(),leaseUntil:addMs(now,j.type==='estimate_search'?600000:120000),updatedAt:now};
+    if(j.type==='estimate_search'){
+      next.researchAttempt=(j.researchAttempt??j.attempts)+1;
+      next.researchEvents=appendResearchEvents(next,[{stage:'execution',code:'started',round:'system',at:now}]);
+    }
     if(test){
       const recipient=j.manualSelection?[...suppliers,...contacts].find(c=>c.id===j.manualSelection!.recipientId)!:suppliers.find(s=>s.id===j.supplierId)!;
       const contact=recipient.contact||recipient.name,text=quotationMessageTemplate(r);
@@ -476,7 +488,7 @@ const sourceSchema=z.object({title:z.string().trim().min(1).max(300),url:z.strin
 const freightSchema=z.object({status:z.enum(['quoted','free','not_shown']),amount:z.number().nonnegative().max(1000000).optional(),quote:z.string().max(2000).optional(),cep:z.string().max(20).optional(),quantity:z.number().int().positive().max(100000).optional(),approximate:z.boolean().optional(),reason:z.string().max(2000).optional()}).optional().catch(undefined);
 const evidenceSchema=z.object({store:z.string().max(253).optional(),deliveryQuote:z.string().max(2000).nullish(),consultedAt:z.string().datetime().optional(),url:z.string().url().max(2000),title:z.string().max(300),text:z.string().max(12000),origin:z.enum(['public','authenticated_browser']).optional(),analysis:z.object({status:z.enum(['verified','to_check']),sourceUrl:z.string().url().max(2000),productName:z.string().max(300).optional(),productQuote:z.string().max(2000).optional(),priceAmount:z.number().positive().max(10000000),currency:z.literal('BRL'),priceType:z.literal('total'),priceQuote:z.string().max(2000).optional(),packageQuantity:z.number().optional(),unit:z.string().max(30).optional(),unitQuote:z.string().max(2000).optional(),itemMatches:z.boolean().optional(),unitMatches:z.boolean().optional(),reason:z.string().max(2000).optional(),freight:freightSchema,originState:z.string().max(2).optional().catch(undefined),originStateQuote:z.string().max(2000).optional().catch(undefined)})});
 const candidateSchema=evidenceSchema.extend({analysis:evidenceSchema.shape.analysis.extend({status:z.literal('needs_review'),reviewCandidate:z.literal(true)})});
-const resultSchema=z.object({jobId:z.string().max(100),leaseToken:z.string().uuid(),outcome:z.enum(['success','error','uncertain']),sources:z.array(sourceSchema).max(5).optional(),browserResearch:z.object({state:z.enum(['ready','login_required','unverified','unavailable']),detail:z.string().max(600),profile:z.literal('compras'),checkedAt:z.string().datetime()}).optional(),priceEvidence:evidenceSchema.optional(),offers:z.array(evidenceSchema).max(5).optional(),candidates:z.array(candidateSchema).max(5).optional(),analysisReason:z.string().max(800).optional(),providerMessageId:z.string().min(1).max(300).optional(),sentAt:z.string().datetime().optional()});
+const resultSchema=z.object({researchEvents:z.array(researchObservationSchema).max(220).optional(),jobId:z.string().max(100),leaseToken:z.string().uuid(),outcome:z.enum(['success','error','uncertain']),sources:z.array(sourceSchema).max(5).optional(),browserResearch:z.object({state:z.enum(['ready','login_required','unverified','unavailable']),detail:z.string().max(600),profile:z.literal('compras'),checkedAt:z.string().datetime()}).optional(),priceEvidence:evidenceSchema.optional(),offers:z.array(evidenceSchema).max(5).optional(),candidates:z.array(candidateSchema).max(5).optional(),analysisReason:z.string().max(800).optional(),providerMessageId:z.string().min(1).max(300).optional(),sentAt:z.string().datetime().optional()});
 function offerDelivery(page:Pick<z.infer<typeof evidenceSchema>,'url'|'consultedAt'|'deliveryQuote'|'text'>,freight:ReturnType<typeof classifyFreight>){
   if(!page.consultedAt)return {};
   return {
@@ -524,6 +536,12 @@ export async function completeJob(db:D1Database,input:unknown,now:string) {
     if(!b.offers&&j.type==='estimate_search'&&j.item&&b.priceEvidence&&!incompatibleDispenser(basic,b.priceEvidence)&&b.sources.some(s=>s.url===b.priceEvidence!.url)&&classifyEvidence(j.item,b.priceEvidence).outcome!=='pending')next.priceEvidence=b.priceEvidence;
   } else {
     next={...next,state:j.attempts>=maxAttempts?'failed':'queued',nextAttemptAt:addMs(now,60000*2**j.attempts),error:b.analysisReason||'Pesquisa indisponível ou resposta incompatível. Confira a configuração do OpenClaw.'};
+  }
+  if(j.type==='estimate_search'){
+    const allowed=j.researchCriteria?.authorizedSites;
+    const events=(b.researchEvents??[]).filter(event=>!event.store||allowed?.includes(event.store));
+    next.researchEvents=appendResearchEvents(j,[...events,{stage:'execution',round:'system',at:now,
+      code:next.state==='review'?'completed':'unavailable'}]);
   }
   if(!await update(db,j,next,j.requestId,'OpenClaw',next.state==='review'?'Pesquisa recebida; fontes e valores exigem conferência':next.state==='done'?'Envio confirmado pelo OpenClaw':next.error!,now))throw new FlowError('Tarefa atualizada por outro processo.',409);
   if(j.type==='estimate_search')await projectAutomaticEstimates(db,now);

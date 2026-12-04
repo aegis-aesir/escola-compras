@@ -41,7 +41,7 @@ Não confunda aparelho com refil/acessório/peça, serviço com material, aplica
 Para cada chave, examine TODOS os requisitos contidos nela, inclusive medidas, material, capacidade e modelo.
 Com equivalentes autorizados, termos para busca e descrição original contextualizam o produto; não acrescente exigências às chaves de matchRequirements. Marca de referência pode variar
 quando equivalente autorizado. Quantidade do pedido não significa tamanho obrigatório da embalagem.
-Se o produto estiver errado ou contradisser um requisito, devolva needs_review sem preço.
+Se o produto contradisser um requisito, devolva needs_review sem preço, itemMatches:false e contradictionQuote com o trecho literal do anúncio que comprova a divergência. Omita contradictionQuote quando apenas faltar comprovação.
 Se a oferta principal for do tipo pedido e faltar apenas evidência de um requisito, devolva needs_review.
 Nesse caso, quando houver preço total à vista para a oferta identificada, inclua reviewCandidate:true,
 sourceUrl, productQuote (trecho literal identificando o produto), priceAmount, priceQuote (trecho literal com R$ e
