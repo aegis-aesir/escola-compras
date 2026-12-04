@@ -1,7 +1,7 @@
 'use client';
 import {useRef,useState} from 'react';
 import {money,type Purchase} from './model';
-import {estimateIcmsSuspended,estimateEditableOrigins,estimateFreight,estimateIcms,freightPercentLabel,type EstimateLine,type EstimateView,type IcmsPolicy} from './estimate-lines';
+import {estimateLinesTotal,markupAmount,estimateIcmsSuspended,estimateEditableOrigins,estimateFreight,estimateIcms,freightPercentLabel,type EstimateLine,type EstimateView,type IcmsPolicy} from './estimate-lines';
 import {brazilStates,icmsTableLabel,ufs} from './estimate-icms';
 import {defaultEstimateCriteria,savedItemCriteria} from './estimate-criteria';
 import {schoolFreightDestinationLabel} from './school-destination';
@@ -42,11 +42,13 @@ export function EstimateItemFill({request:r,estimate,busy,send,freightPercent,ic
     };
   }
   const generalDiscount=useRef<HTMLInputElement>(null);
+  const markup=useRef<HTMLInputElement>(null);
   async function saveAll(){
+    if(!markup.current?.reportValidity())return;
     if(!generalDiscount.current?.reportValidity())return;
     const forms=Array.from(itemsBlock.current?.querySelectorAll('form')??[]);
     if(!forms.length||forms.some(form=>!form.reportValidity()))return;
-    await send('estimate_item',{entries:forms.map(readEntry),orderDiscount:Number(generalDiscount.current.value)});
+    await send('estimate_item',{entries:forms.map(readEntry),markupPercent:Number(markup.current.value),orderDiscount:Number(generalDiscount.current.value)});
   }
   const form=(l:EstimateLine)=>{const i=l.itemIndex!,item=r.items[i],freight=estimate.lines.find(row=>row.kind==='freight'&&row.itemIndex===i);return <form key={i+':'+l.at+':'+freight?.at} className="decision-box" data-item-index={i} onSubmit={async e=>{e.preventDefault();await send('estimate_item',{entries:[readEntry(e.currentTarget)]})}}>
     <h4>{item.name} · {item.quantity} {item.unit}</h4>
@@ -64,7 +66,7 @@ export function EstimateItemFill({request:r,estimate,busy,send,freightPercent,ic
   const products=estimate.lines.filter(l=>l.kind==='product');
   return <section className="note" aria-label="Revisão da estimativa por item"><h3>Valores por item</h3><p className="muted">Confira os valores da pesquisa e ajuste o que precisar antes de enviar à Diretoria Geral.</p>
     <div ref={itemsBlock}>{editable.map(form)}</div>
-    <label className="field"><span>Desconto geral da compra (R$, opcional)</span><input key={r.id} ref={generalDiscount} type="number" min="0" step="0.01" defaultValue={estimate.orderDiscount??0}/><small>Para desconto adicional da loja sobre o pedido inteiro. Grave em Salvar todos os itens.</small></label>
+    <div className="budget-fields"><label className="field"><span>Desconto geral da compra (R$, opcional)</span><input key={r.id} ref={generalDiscount} type="number" min="0" step="0.01" defaultValue={estimate.orderDiscount??0}/><small>Para desconto adicional da loja sobre o pedido inteiro. Grave em Salvar todos os itens.</small></label><label className="field"><span>Acréscimo sobre o total (%, opcional)</span><input ref={markup} type="number" min="0" step="0.01" defaultValue={estimate.markupPercent??0}/><small>Aplicado depois dos descontos, incluindo o frete.</small></label></div>
     {editable.length>0&&<button type="button" className="button primary" disabled={busy} onClick={()=>void saveAll()}>Salvar todos os itens</button>}
     {typeof freightPercent==='number'&&r.form?.kind!=='digital'&&<button type="button" className="text-button" disabled={busy} onClick={()=>void send('estimate_freight_percent')}>Recalcular fretes pelo percentual</button>}
     <EstimateIcmsFill request={r} estimate={estimate} busy={busy} send={send} icms={icms}/>
@@ -107,9 +109,9 @@ function EstimateIcmsFill({request:r,estimate,busy,send,icms}:{request:Purchase;
 export function EstimateComposition({request:r,estimate}:{request:Purchase;estimate:EstimateView}){
   const freightOf=(i:number)=>estimate.lines.find(l=>l.kind==='freight'&&l.itemIndex===i);
   const whole=estimate.lines.find(l=>l.kind==='freight'&&l.itemIndex===undefined);
-  const freight=estimateFreight(estimate),icms=estimateIcms(estimate),products=Math.round((estimate.total-freight-icms+(estimate.orderDiscount??0))*100)/100;
+  const freight=estimateFreight(estimate),icms=estimateIcms(estimate),products=Math.round((estimateLinesTotal(estimate.lines,r.items)-freight-icms)*100)/100;
   const cell=(l?:EstimateLine)=>!l?'—':l.origin==='not_applicable'?'Não se aplica':l.origin==='awaiting_accountant'?'Aguardando contador':l.value===null?(l.origin==='to_check'?'A conferir':'Pendente'):money(l.value);
   return <div className="table-scroll"><table className="budget-table estimate-composition"><caption>Composição da estimativa</caption><thead><tr><th>Item</th><th>Subtotal dos produtos</th><th>Frete estimado</th><th>Origem do frete</th></tr></thead><tbody>
     {r.items.map((item,i)=>{const p=estimate.lines.find(l=>l.kind==='product'&&l.itemIndex===i),f=freightOf(i);return <tr key={i}><td>{item.name} · {item.quantity} {item.unit}</td><td>{p?.value!=null?<><strong>{money(Math.round(p.value*item.quantity*100)/100)}</strong><br/>{item.quantity} × {money(p.grossUnitPrice??(p.value+(p.unitDiscount??0)))} por {item.unit}{!!p.lineDiscount&&<small>Desconto do item · {money(p.lineDiscount)}</small>}{!!p.unitDiscount&&<small>Desconto aplicado por unidade · {money(p.unitDiscount)}</small>}</>:'Pendente'}</td><td>{whole?'—':cell(f)}</td><td>{whole||!f?'—':originLabel(f)}</td></tr>})}
-  </tbody><tfoot><tr><th>Produtos</th><td>{money(products)}</td><td></td><td></td></tr><tr><th>Frete estimado</th><td></td><td>{whole?cell(whole):money(freight)}</td><td>{whole?originLabel(whole):''}</td></tr>{!!estimate.orderDiscount&&<tr><th>Desconto geral</th><td>− {money(estimate.orderDiscount)}</td><td colSpan={2}/></tr>}<tr><th>Total geral</th><td colSpan={3}><strong>{money(estimate.total)}</strong></td></tr></tfoot></table></div>;
+  </tbody><tfoot><tr><th>Produtos</th><td>{money(products)}</td><td></td><td></td></tr><tr><th>Frete estimado</th><td></td><td>{whole?cell(whole):money(freight)}</td><td>{whole?originLabel(whole):''}</td></tr>{!!estimate.orderDiscount&&<tr><th>Desconto geral</th><td>− {money(estimate.orderDiscount)}</td><td colSpan={2}/></tr>}{!!estimate.markupPercent&&<tr><th>Acréscimo ({estimate.markupPercent}%)</th><td>{money(markupAmount(products+freight+icms-(estimate.orderDiscount??0),estimate.markupPercent))}</td><td colSpan={2}/></tr>}<tr><th>Total geral</th><td colSpan={3}><strong>{money(estimate.total)}</strong></td></tr></tfoot></table></div>;
 }
