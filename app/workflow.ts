@@ -55,6 +55,12 @@ export function transition(old:Purchase,b:any,me:{role:Member['role'];name:strin
           filled.estimate=revised.estimate;
           filled.edits.push(...revised.edits);
         }
+        const beforeDiscount=filled.estimate.total+(filled.estimate.orderDiscount??0);
+        const discount=z.number().nonnegative().multipleOf(0.01).parse(b.orderDiscount??filled.estimate.orderDiscount??0);
+        const productTotal=Math.round((beforeDiscount-filled.estimate.freight)*100)/100;
+        if(discount>productTotal)throw new FlowError('O desconto geral supera o valor dos produtos após os descontos dos itens.');
+        filled.estimate.orderDiscount=discount;
+        filled.estimate.total=Math.round((beforeDiscount-discount)*100)/100;
         data.estimate=filled.estimate;data.estimateEditHistory=[...(old.estimateEditHistory||[]),...filled.edits];
       }catch(error){if(error instanceof EstimateEditError)throw new FlowError(error.message,error.status);throw error}
       action='Revisão da estimativa: preço informado pela diretoria administrativa para '+entries.map(x=>old.items[x.itemIndex].name).join(', ');break;
