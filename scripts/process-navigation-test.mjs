@@ -36,7 +36,7 @@ const adminAllowed=navigation.allowedViewsForRole('admin');
 for(const auxiliary of ['suppliers','whatsapp','archives','drafts','settings'])assert.ok(adminAllowed.includes(auxiliary),`Master mantém acesso auxiliar a ${auxiliary}`);
 assert.ok(!navigation.primaryNavigationForRole('admin').some(({id})=>['suppliers','whatsapp','archives','drafts','settings'].includes(id)),'funções auxiliares não são etapas principais');
 assert.deepEqual(navigation.allowedViewsForRole('financeiro'),['budget','requests','execution'],'a fachada de permissões do Financeiro permanece compatível');
-assert.deepEqual(navigation.allowedViewsForRole('geral'),['overview','general_approval','budget'],'a Diretoria Geral acompanha o processo sem receber telas operacionais');
+assert.deepEqual(navigation.allowedViewsForRole('geral'),['overview','general_approval','budget','all_requests'],'a Diretoria Geral acompanha o processo sem receber telas operacionais');
 
 const administrativeStatusView={
   correction:'requests',
@@ -97,3 +97,18 @@ assert.deepEqual(navigation.contextualActionsForView('quotes','administrativo'),
 assert.deepEqual(navigation.contextualActionsForView('requests','solicitante'),[],'Setor mantém a tela simples');
 
 console.log('PASS: menu por perfil e filas exclusivas seguem as etapas do processo orçamentário.');
+
+const dgIds=Array.from({length:6},(_,i)=>'DG-'+(i+1));
+const samples=[...dgIds.map(id=>({id,status:'general_review'})),{id:'ADM-1',status:'admin_review'},
+  {id:'ARQ-1',status:'general_review',archived:{at:'2026-12-04'}}];
+const ids=(view,role)=>samples.filter(r=>navigation.requestMatchesView(r,view,role)).map(r=>r.id);
+for(const role of ['admin','administrativo','geral']){
+  assert.deepEqual(ids('general_approval',role),dgIds);
+  assert.deepEqual(ids('all_requests',role),[...dgIds,'ADM-1',...(role==='admin'?['ARQ-1']:[])]);
+}
+for(const role of ['solicitante','financeiro']){
+  for(const view of ['all_requests','general_approval']){
+    assert.ok(!navigation.allowedViewsForRole(role).includes(view));
+    assert.deepEqual(ids(view,role),[]);
+  }
+}

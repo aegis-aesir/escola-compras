@@ -1,14 +1,19 @@
 'use client';
 import { useState, type ReactNode } from 'react';
-import { money, stages, type Snapshot } from './model';
+import { money, stages, type Snapshot, type Purchase } from './model';
 import { requestedTotal } from './budget';
-import { budgetCalendar, closingBlockers, fiscalMatrix, invoiceBlockers, managementNumber, monthSummary, requestsForMonth, referenceMonth, type BudgetClosing, type BudgetCorrectiveAction, type BudgetFollowup, type BudgetInvoice, type BudgetRecord, type FiscalCheck, type MonthSummary } from './budget-month';
+import { budgetCalendar, closingBlockers, fiscalMatrix, invoiceBlockers, managementNumber, monthSummary, requestsForMonth, referenceMonth, validNeed, type BudgetClosing, type BudgetCorrectiveAction, type BudgetFollowup, type BudgetInvoice, type BudgetRecord, type FiscalCheck, type MonthSummary } from './budget-month';
 import './budget-month.css';
 import {InvoiceReadOnly,ClosingReadOnly} from './finance-readonly';
-type Props={data:Snapshot&{budgetRecords?:BudgetRecord[]};busy:boolean;onSave:(payload:unknown)=>Promise<boolean>};
+type Props={onOpenRequest?:(id:string)=>void;data:Snapshot&{budgetRecords?:BudgetRecord[]};busy:boolean;onSave:(payload:unknown)=>Promise<boolean>};
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Manaus'}).format(new Date());
 const display=(v:number|null)=>v===null?'Não informado':money(v);
 const label:Record<string,string>={requested:'Solicitado pelo setor',recommended:'Recomendado',approvedReference:'Referência com necessidade aprovada',contracted:'Contratado',realized:'Realizado'};
+function measureValue(request:Purchase,key:string){
+ if(key==='requested')return requestedTotal(request).total;
+ if(key==='approvedReference')return request.estimate?.total??null;
+ return managementNumber(request,{recommended:'recommendedAmount',contracted:'contractedAmount',realized:'realizedAmount'}[key]??'');
+}
 function Field({name,children}:{name:string;children:ReactNode}){return <label className="field"><span>{name}</span>{children}</label>;}
 function TransferDetails({transfers}:{transfers?:MonthSummary['transfers']}){
  if(!transfers||(!transfers.incoming.length&&!transfers.outgoing.length))return null;
@@ -67,17 +72,26 @@ function ClosingEditor({record,month,data,busy,onSave}:{record?:BudgetRecord&{ki
  {!!record?.data.history?.length&&<details><summary>Versões anteriores preservadas ({record.data.history.length})</summary>{record.data.history.map((h,i)=><article className="item-form" key={i}><b>{h.status} · {h.recordedBy} · {h.recordedAt}</b>{Object.entries(closingLabels).map(([key,name])=><p key={key}><b>{name}:</b> {String(h[key as keyof BudgetClosing]||'Não informado')}</p>)}<div className="budget-totals">{h.snapshot&&Object.entries(h.snapshot.totals).map(([key,v])=><div key={key}><small>{label[key]}</small><strong>{display(v.total)}</strong></div>)}</div>{h.actions.map(a=><p key={a.id}>Ação: {a.action} · {a.owner} · {a.deadline} · {a.status} · {a.tracking}</p>)}{h.followups.map((f,j)=><p key={j}>Acompanhamento: {f.requestId} · {f.nextAction} · {f.owner} · {f.deadline} · {display(f.amount)} · {f.reason}</p>)}</article>)}</details>}
  </section>;
 }
-export default function BudgetMonthPanel({data,busy,onSave}:Props){
+export default function BudgetMonthPanel({data,busy,onSave,onOpenRequest}:Props){
  const [month,setMonth]=useState(today().slice(0,7));const [group,setGroup]=useState('department');const [editing,setEditing]=useState<string|null>(null);
+ const monthlyRequests=requestsForMonth(data.requests,month);
  const records=data.budgetRecords||[],admin=['admin','administrativo'].includes(data.me.role),summary=monthSummary(data.requests,records,month,data.settings,new Date().toISOString());
  const invoices=records.filter((n):n is BudgetRecord&{kind:'budget_invoice'}=>n.kind==='budget_invoice'&&n.data.month===month);
  const closing=records.find((n):n is BudgetRecord&{kind:'budget_closing'}=>n.kind==='budget_closing'&&n.data.month===month);
  const previous=records.filter((n):n is BudgetRecord&{kind:'budget_closing'}=>n.kind==='budget_closing'&&n.data.month<month&&n.data.status==='Concluído');
  const edit=records.find(n=>n.id===editing);const archivedInvoice=edit?.kind==='budget_invoice'&&!!data.requests.find(r=>r.id===edit.data.requestId)?.archived;const locked=closing?.data.status==='Concluído';
  return <section className="budget-month">
- <div className="page-heading"><div><h1>Orçamento mensal</h1><p>Posição por competência, acompanhamento e controles administrativos.</p></div><Field name="Mês de referência"><input type="month" required value={month} onChange={e=>{if(e.target.value){setMonth(e.target.value);setEditing(null);}}}/></Field></div>
+ <div className="page-heading"><Field name="Mês de referência"><input type="month" required value={month} onChange={e=>{if(e.target.value){setMonth(e.target.value);setEditing(null);}}}/></Field></div>
  {data.me.role==='financeiro'&&<p className="note">Perfil Financeiro · consulta de pedidos, documentos e pagamentos. Os registros são mantidos pela administração.</p>}
- <div className="budget-totals">{Object.entries(summary.totals).map(([key,v])=><div key={key}><small>{label[key]}</small><strong>{display(v.total)}</strong><small>{v.known} com valor · {v.missing} sem valor</small></div>)}</div>
+ <div className="budget-totals">{Object.entries(summary.totals).map(([key,v])=>{
+   const eligible=key==='approvedReference'?monthlyRequests.filter(validNeed):monthlyRequests;
+   return <div key={key}><small>{label[key]}</small><strong>{display(v.total)}</strong>
+     <small>{v.known>0&&v.missing>0?'Total parcial · ':''}{v.known} de {v.known+v.missing} pedidos com valor</small>
+     {!!eligible.length&&<details><summary>Ver composição de {label[key].toLocaleLowerCase('pt-BR')}</summary><ul>{eligible.map(request=><li key={request.id}>
+       {onOpenRequest?<button type="button" className="text-button" onClick={()=>onOpenRequest(request.id)}>{request.code} · {request.title}</button>:<b>{request.code} · {request.title}</b>}
+       <span> · {display(measureValue(request,key))}</span>
+     </li>)}</ul></details>}
+   </div>})}</div>
  <p className="muted">{summary.count} solicitações nesta competência. Valores conhecidos são somas parciais quando há registros sem valor. Diferenças são informativas; a DG aprova a necessidade.</p>
  <div className="budget-totals"><div><small>Valor solicitado em emergências</small><strong>{display(summary.emergencyRequested.total)}</strong><small>{summary.emergencyRequested.missing} sem valor</small></div>{Object.entries(summary.differences).map(([key,v])=><div key={key}><small>{{requestedToRecommended:'Recomendado − solicitado',referenceToContracted:'Contratado − referência',contractedToRealized:'Realizado − contratado'}[key]}</small><strong>{display(v.total)}</strong><small>{v.known} comparáveis · {v.missing} sem base completa</small></div>)}</div>
  {summary.unclassified>0&&<div className="note">{summary.unclassified} pedido(s) sem competência explícita não entram nas somas. A administração precisa conferir a classificação.</div>}
