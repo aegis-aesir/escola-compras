@@ -4,6 +4,8 @@ from hashlib import sha256
 from urllib.parse import quote
 
 STORES = {
+    "disbralam.com.br": ("https://disbralam.com.br/advanced_search_result.php?search_in_description=1&keywords={}", '#listaProdutosContainer a[href]'),
+    "google.com": ("https://www.google.com/maps/search/{}", 'a[href*="/maps/place/"]'),
     "tecmasternet.com": ("https://tecmasternet.com/?post_type=product&s={}", 'a[href*="/produto/"]'),
     "infostore.com.br": ("https://www.infostore.com.br/{}?map=ft", 'a[href$="/p"],a[href*="/p?"]'),
     "truedata.com.br": ("https://www.truedata.com.br/search/?q={}", 'a.product-item-link[href]'),
@@ -27,6 +29,7 @@ def search_catalog(domain, terms, browse):
         const u = new URL(link.href);
         if (u.protocol !== 'https:' || !allowed(u.hostname) || u.username || u.password) continue;
         if (domain === "mercadolivre.com.br" && u.pathname.startsWith("/mclics/")) continue;
+        if (domain === "disbralam.com.br") u.searchParams.delete("osCsid");
         const title = (link.innerText.trim() || link.title || link.querySelector('img')?.alt || '').trim();
         if (title && !rows.has(u.href)) rows.set(u.href,{url:u.href,title:title.slice(0,300)});
         if (rows.size >= 20) break;

@@ -74,13 +74,28 @@ def research(data, decide, search, extract, analyze, browser_search=None, catalo
     category = classification.get("categoria")
     marketplaces = ("mercadolivre.com.br", "amazon.com.br")
     routes = {"tinta": [("tecmasternet.com",)], "informatica": [TECH_STORES, marketplaces],
-              "higiene": [("lojasqueiroz.com.br", "cocil.com.br", *marketplaces)], "outros": [marketplaces]}
+              "higiene": [("lojasqueiroz.com.br", "cocil.com.br", *marketplaces)], "outros": [("disbralam.com.br",), marketplaces]}
     if category not in routes:
         raise ValueError("Hermes não classificou o item para a pesquisa.")
     catalog_domains = {d for route in routes.values() for group in route for d in group}
     rounds = routes[category]
+    selected = criteria.get("authorizedSites")
+    if not isinstance(selected, list) or not selected or not all(isinstance(site,str) and site in catalog_domains | {"google","maps"} for site in selected):
+        raise ValueError("Marque os sites autorizados nos critérios e refaça a pesquisa.")
+    allowed = set(selected) & catalog_domains
+    if category == "tinta":
+        allowed &= {"tecmasternet.com"}
+    rounds = [tuple(domain for domain in group if domain in allowed) for group in rounds]
+    rounds = [group for group in rounds if group]
+    remaining = sorted(allowed - {domain for group in rounds for domain in group})
+    if remaining:
+        rounds.append(tuple(remaining))
+    if "maps" in selected and category != "tinta":
+        rounds.append(("google.com",))
+    use_google = "google" in selected and category != "tinta"
+    indicated = {url:row for url,row in indicated.items() if preferred_store(url,allowed)}
     terms = classification.get("termos") or context["item"]["name"]
-    for attempt in range(len(rounds) + (0 if category == "tinta" else 3)):
+    for attempt in range(len(rounds) + (3 if use_google else 0)):
         domains = rounds[attempt] if attempt < len(rounds) else ()
         if attempt and any(p["analysis"]["status"] == "verified" for p in offers):
             break
@@ -116,26 +131,28 @@ def research(data, decide, search, extract, analyze, browser_search=None, catalo
         rows = {}
         def discover(query):
             try:
-                return catalog_search(query, terms[:180]) if domains else search(query)
+                return catalog_search(query, terms[:180]) if domains else None
             except Exception:
                 return None
-        queries=[q[:500] for q in queries if isinstance(q,str) and q.strip()][:4]
+        queries=[q[:500] for q in queries if isinstance(q,str) and q.strip()][:len(domains) or 4]
         if not queries:
             raise ValueError("Hermes não definiu consultas para o item.")
         if not domains:
             queries = [re.sub(r"(?i)\bsite:\S+", "", q).strip() or terms for q in queries]
         browser_rows=[]
+        browser_ok=False
         if browser_search and not domains:
             try:
                 browser_result=browser_search(queries[0])
                 browser_rows=browser_result["results"]
+                browser_ok=not browser_result.get("browserIssue")
                 if browser_result.get("browserIssue"):
                     reasons.append(browser_result["browserIssue"])
             except Exception:
                 reasons.append("Não foi possível consultar o Google no navegador.")
         with ThreadPoolExecutor(4) as pool:
             groups=list(pool.map(discover,queries))
-            if not browser_rows and all(group is None for group in groups):
+            if not browser_ok and not browser_rows and all(group is None for group in groups):
                 if domains and category != "tinta":
                     reasons.append("Catálogos indisponíveis: " + ", ".join(domains))
                     continue
@@ -149,7 +166,9 @@ def research(data, decide, search, extract, analyze, browser_search=None, catalo
                     url = row.get("url","")
                     if domains and not preferred_store(url, [domains[index-1]]):
                         continue
-                    if not domains and preferred_store(url, catalog_domains):
+                    if domains == ("google.com",) and not urlsplit(url).path.startswith("/maps/place/"):
+                        continue
+                    if not domains and not preferred_store(url, allowed):
                         continue
                     parsed = urlsplit(url)
                     if parsed.scheme in ("https","http") and parsed.hostname and not parsed.username and not parsed.password and len(url)<=2000 and url not in seen:
