@@ -1,3 +1,16 @@
+# Homologação da Mesa de Compras · 04/12/2026
+
+Branch `codex/compras`. Base `f5a8510`. Instrumentação `56d036a`, interface `54d2f49`, ajuste do frete legado `ad04bcd`.
+
+No navegador interno do T3, abrir http://localhost:5185/homologacao e selecionar um dos cinco perfis fictícios. O Worker e a API usam D1 e R2 locais. Os dados de demonstração são recriados ao reiniciar a homologação. A ponte externa e os envios estão bloqueados.
+
+- A Mesa organiza os protocolos por responsável e próxima ação. A fila da DG e seu contador usam a mesma seleção. A busca geral abre pedidos visíveis ao perfil e mantém filtro e foco no retorno.
+- SIM-101 permite conferir a estimativa parcial, a fonte e a diferença entre frete grátis e frete desconhecido. SIM-106 permite comparar com a apresentação legada. SIM-103 está em decisão da necessidade pela DG.
+- Na pesquisa, cada evento técnico aceito tem etapa e motivo padronizados, vinculados à tarefa, tentativa e revisão do item. O retorno do Hermes inclui as observações por loja. Pesquisas antigas podem não ter eventos. A área técnica é restrita no servidor.
+- O Resumo Mensal indica a cobertura dos valores por pedido e permite abrir a composição no mesmo conjunto autorizado.
+- Arquivos compartilhados incluem dashboard, painéis de fluxo e orçamento, revisão da estimativa, integração do servidor e executor Hermes. Nenhuma migração. A versão é exclusiva da homologação. Sem alteração de produção ou dos serviços dos contêineres.
+- Validações executadas com dados fictícios: TypeScript, build, workflow, navegação, autenticação, responsabilidade, regressão da estimativa e pesquisa (Hermes, ponte e API local). Testes da API incluem acesso dos cinco perfis, sucesso parcial, duplicidade e revisão atrasada. No navegador foram operados busca, abertura de detalhe e retorno com foco, em desktop e em largura de celular.
+
 # E1 ticket 08 — ICMS estimado pela diferença de alíquota — 28/11/2026
 
 Branch **codex/compras**, base **4ba2a04** (v2026.11.28.1). Premissa fiscal do usuário (27/11/2026): a escola paga o DIFAL nas compras de outro estado. **Sem migração D1**: tabela e chave no JSON dos ajustes da escola (`icmsTables`, `icmsEnabled`, histórico em `estimateSettingsHistory`) e o ICMS em `estimate.lines` (`kind:'icms'`; campos `originState`, `originStateVerified`, `originStateSource`, `icmsException`, `icmsInternalRate`, `icmsInterstateRate`, `icmsRate`, `icmsBasis`, `icmsTableFrom`; `EstimateEdit.kind:'icms'` e `action:'icms_table'`). **Ponte não muda** (nenhum arquivo do CT 105).
