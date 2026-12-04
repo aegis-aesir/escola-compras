@@ -3,6 +3,8 @@ import hashlib
 import json
 from urllib.parse import urlsplit
 
+from store_popups import dismiss_before_read
+
 
 def read_public_offer(url, browse):
     parsed = urlsplit(url)
@@ -20,7 +22,7 @@ def read_public_offer(url, browse):
       const start = text.indexOf(document.querySelector('h1').innerText);
       return {title:document.querySelector('h1').innerText, text:text.slice(Math.max(0,start),Math.max(0,start)+3500)};
     })()""".replace("EXPECTED", json.dumps("https://" + host))
-    script = f"new_tab({url!r})\nwait_for_load()\nprint(js({('JSON.stringify('+js+')')!r}))"
+    script = f"new_tab({url!r})\nwait_for_load()\n{dismiss_before_read(url)}print(js({('JSON.stringify('+js+')')!r}))"
     session = "ceea-oferta-" + hashlib.sha256(url.encode()).hexdigest()[:12]
     result = json.loads(browse(script, session=session, task_id=session, timeout_s=30))
     if result.get("success"):

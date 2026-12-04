@@ -843,3 +843,7 @@ O executor do Hermes abre as páginas de busca das lojas no navegador do perfil 
 ### Dois atalhos do Dashboard · 04/12/2026
 
 Branch `codex/compras`, implementação `cb7c3d9`, base 2026.12.04.5. O cartão de decisão da DG abre a fila correspondente. Ver todas abre a consulta pesquisável por perfil. Arquivos compartilhados em app/dashboard.tsx, app/dashboard-shell.tsx, app/process-navigation.ts e app/globals.css. Sem migração. Testes locais com sete pedidos fictícios, cliques e busca no DOM simulado em cinco perfis, navegação, autenticação, workflow, tipos e build aprovados. Publicação pendente de autorização.
+
+### Pop-ups na pesquisa da Cocil
+
+Branch `codex/compras`. A leitura do catálogo e da oferta usa os controles de fechamento visíveis da newsletter, promoção e faixa de cookies. Links dos componentes promocionais ficam fora dos candidatos. Arquivos em integrations/hermes (catalog_search.py, store_browser.py e store_popups.py). Onze testes Python e simulação local das três camadas passaram; sem migração. Implantação no CT 104 pendente.

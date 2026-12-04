@@ -4,6 +4,8 @@ from hashlib import sha256
 from urllib.parse import quote, urlsplit
 import re
 
+from store_popups import COCIL_OVERLAYS, dismiss_before_read
+
 STORES = {
     "disbralam.com.br": ("https://disbralam.com.br/advanced_search_result.php?search_in_description=1&keywords={}", '#listaProdutosContainer a[href]'),
     "google.com": ("https://www.google.com/maps/search/{}", 'a[href*="/maps/place/"]'),
@@ -78,6 +80,7 @@ def read_catalog_page(domain,url,selector,browse):
       if (!allowed(location.hostname)) return {rows:[]};
       const rows = new Map();
       for (const link of document.querySelectorAll(SELECTOR)) {
+        if (domain === "cocil.com.br" && link.closest(OVERLAYS)) continue;
         const u = new URL(link.href);
         if (u.protocol !== 'https:' || !allowed(u.hostname) || u.username || u.password) continue;
         if (domain === "mercadolivre.com.br" && u.pathname.startsWith("/mclics/")) continue;
@@ -88,6 +91,7 @@ def read_catalog_page(domain,url,selector,browse):
       }
       const links=new Map();
       for (const link of document.querySelectorAll('a[href]')) {
+        if (domain === "cocil.com.br" && link.closest(OVERLAYS)) continue;
         const u=new URL(link.href);
         u.hash=''; u.searchParams.delete('osCsid');
         const title=(link.innerText.trim() || link.title || link.querySelector('img')?.alt || '').trim();
@@ -96,13 +100,13 @@ def read_catalog_page(domain,url,selector,browse):
         if(links.size>=100) break;
       }
       return {rows:Array.from(rows.values()),links:Array.from(links.values())};
-    })()""".replace("DOMAIN", json.dumps(domain)).replace("SELECTOR", json.dumps(selector))
+    })()""".replace("DOMAIN", json.dumps(domain)).replace("SELECTOR", json.dumps(selector)).replace("OVERLAYS", json.dumps(COCIL_OVERLAYS))
     session = "ceea-catalogo-" + sha256(url.encode()).hexdigest()[:12]
     expression = "JSON.stringify(" + read + ")"
     script = f"""import time, json
 new_tab({url!r})
 wait_for_load()
-for attempt in range(5):
+{dismiss_before_read(url)}for attempt in range(5):
     page = json.loads(js({expression!r}))
     if page['rows'] or attempt == 4:
         break
