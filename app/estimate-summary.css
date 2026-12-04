@@ -1,0 +1,11 @@
+.estimate-item-summary {display:grid;gap:.75rem;margin-block:1rem}
+.estimate-item-summary .item-form {margin:0}
+.estimate-item-summary h4,.estimate-job h5 {margin:0 0 .5rem}
+.estimate-facts {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.5rem;margin:.5rem 0}
+.estimate-facts dt,.estimate-source {font-size:.875rem}
+.estimate-facts dd {margin:0;font-weight:650}
+.estimate-source a,.estimate-job {overflow-wrap:anywhere}
+.estimate-job small {display:block}
+.estimate-job ol,.budget-totals details ul {padding-inline-start:1.25rem}
+.workflow-panel fieldset {min-width:0;border:0;margin:0;padding:0}
+.workflow-panel fieldset:disabled button {cursor:not-allowed}

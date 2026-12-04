@@ -3,6 +3,7 @@ import {useRef,useState} from 'react';
 import {money,type Purchase} from './model';
 import {estimateLinesTotal,markupAmount,estimateIcmsSuspended,estimateEditableOrigins,estimateFreight,estimateIcms,freightPercentLabel,type EstimateLine,type EstimateView,type IcmsPolicy} from './estimate-lines';
 import {brazilStates,icmsTableLabel,ufs} from './estimate-icms';
+import {estimateCoverage} from './estimate-coverage';
 import {defaultEstimateCriteria,savedItemCriteria} from './estimate-criteria';
 import {schoolFreightDestinationLabel} from './school-destination';
 
@@ -27,11 +28,14 @@ function EstimateSourceFields({line,index}:{line:EstimateLine;index:number}){
   </>;
 }
 
-export function EstimateItemFill({request:r,estimate,busy,send,freightPercent,icms}:{request:Purchase;estimate:EstimateView;busy:boolean;send:(action:string,extra?:object)=>Promise<boolean>;freightPercent?:number;icms?:IcmsPolicy}){
+export function EstimateItemFill({request:r,estimate,busy,send,freightPercent,icms,onDirtyChange}:{request:Purchase;estimate:EstimateView;busy:boolean;send:(action:string,extra?:object)=>Promise<boolean>;freightPercent?:number;icms?:IcmsPolicy;onDirtyChange:(dirty:boolean)=>void}){
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Manaus'}).format(new Date());
   const editable=estimate.lines.filter(l=>l.kind==='product');
   const history=(r.estimateEditHistory||[]).filter(h=>h.at>=estimate.recordedAt);
   const itemsBlock=useRef<HTMLDivElement>(null);
+  const [edited,setEdited]=useState<Set<number|string>>(new Set());
+  function mark(key:number|string){setEdited(current=>new Set([...current,key]));onDirtyChange(true)}
+  function saved(){setEdited(new Set());onDirtyChange(false)}
   function readEntry(form:HTMLFormElement){
     const f=new FormData(form), i=Number(form.dataset.itemIndex);
     return {
@@ -46,19 +50,21 @@ export function EstimateItemFill({request:r,estimate,busy,send,freightPercent,ic
   async function saveAll(){
     if(!markup.current?.reportValidity())return;
     if(!generalDiscount.current?.reportValidity())return;
-    const forms=Array.from(itemsBlock.current?.querySelectorAll('form')??[]);
-    if(!forms.length||forms.some(form=>!form.reportValidity()))return;
-    await send('estimate_item',{entries:forms.map(readEntry),markupPercent:Number(markup.current.value),orderDiscount:Number(generalDiscount.current.value)});
+    const forms=Array.from(itemsBlock.current?.querySelectorAll('form')??[]).filter(form=>edited.has(Number(form.dataset.itemIndex)));
+    if(!edited.size||forms.some(form=>!form.reportValidity()))return;
+    if(await send('estimate_item',{changedValuesOnly:true,entries:forms.map(readEntry),markupPercent:Number(markup.current.value),orderDiscount:Number(generalDiscount.current.value)}))saved();
   }
-  const form=(l:EstimateLine)=>{const i=l.itemIndex!,item=r.items[i],freight=estimate.lines.find(row=>row.kind==='freight'&&row.itemIndex===i);return <form key={i+':'+l.at+':'+freight?.at} className="decision-box" data-item-index={i} onSubmit={async e=>{e.preventDefault();await send('estimate_item',{entries:[readEntry(e.currentTarget)]})}}>
+  const form=(l:EstimateLine)=>{const i=l.itemIndex!,item=r.items[i],freight=estimate.lines.find(row=>row.kind==='freight'&&row.itemIndex===i);return <form key={i+':'+l.at+':'+freight?.at} className="decision-box" data-item-index={i} onChange={()=>mark(i)} onSubmit={async e=>{e.preventDefault();if([...edited].some(key=>key!==i))return;if(await send('estimate_item',{changedValuesOnly:true,entries:[readEntry(e.currentTarget)]}))saved()}}>
     <h4>{item.name} · {item.quantity} {item.unit}</h4>
     <div className="budget-fields"><label className="field"><span>Valor unitário (R$)</span><input name={'price'+i} required type="number" min="0.01" step="0.01" defaultValue={l.value==null?undefined:l.grossUnitPrice??Math.round((l.value+(l.unitDiscount??0))*100)/100}/></label>
     <label className="field"><span>Desconto sobre o total deste item (R$)</span><input type="number" min="0" step="0.01" name={'discount'+i} defaultValue={l.lineDiscount??Math.round((l.unitDiscount??0)*item.quantity*100)/100}/></label>
-    {r.form?.kind!=='digital'&&freight?.origin!=='not_applicable'&&<label className="field"><span>Frete para {item.quantity} {item.unit} (R$)</span><input name="freight" type="number" min="0" step="0.01" defaultValue={freight?.value??''} placeholder="Não informado"/></label>}</div>
+    {r.form?.kind!=='digital'&&freight?.origin!=='not_applicable'&&<label className="field"><span>Frete para {item.quantity} {item.unit} (R$)</span><input name="freight" required={freight?.value!=null} type="number" min="0" step="0.01" defaultValue={freight?.value??''} placeholder="Não informado"/></label>}</div>
     <details open={!l.sourceName||(!l.sourceUrl&&!l.localSource)}><summary>Fonte e data da consulta</summary><label className="field"><span>Loja ou fonte</span><input name={'name'+i} required minLength={2} defaultValue={l.sourceName}/></label>
     <EstimateSourceFields key={r.id} line={l} index={i}/>
     <label className="field"><span>Data da consulta</span><input type="date" name={'date'+i} required max={today} defaultValue={l.researchedOn||today}/></label>
-    </details><button className="button primary" disabled={busy}>Salvar valores do item</button></form>};
+    </details><button className="button primary" disabled={busy||!edited.has(i)||[...edited].some(key=>key!==i)}>Salvar valores do item</button>
+    {l.origin==='to_check'&&l.value!=null&&<button type="button" disabled={busy||edited.size>0} className="button secondary" onClick={()=>void send('accept_estimate_item',{itemIndex:i})}>Aceitar preço conferido</button>}
+    {freight?.origin==='to_check'&&freight.value!=null&&<button type="button" disabled={busy||edited.size>0} className="button secondary" onClick={()=>void send('accept_estimate_item',{itemIndex:i,kind:'freight'})}>Aceitar frete conferido</button>}</form>};
   // Ticket 04: refazer só a busca do item, com o critério salvo ou o padrão do pedido.
   const redo=(i:number)=>{const saved=savedItemCriteria(r,i);const criteria=saved?{authorizedSites:saved.authorizedSites??defaultEstimateCriteria(r.items[i]).authorizedSites,searchName:saved.searchName,minimumRequirements:saved.minimumRequirements,allowSimilar:saved.allowSimilar,brandPolicy:saved.brandPolicy,brandModel:saved.brandModel}:defaultEstimateCriteria(r.items[i]);return send('research_item',{itemIndex:i,criteria})};
   const value=(l:EstimateLine)=>l.searchRevision?'busca em andamento':l.origin==='not_applicable'?'não se aplica':l.origin==='awaiting_accountant'?'aguardando contador':l.value===null?'pendência':money(l.value);
@@ -66,11 +72,12 @@ export function EstimateItemFill({request:r,estimate,busy,send,freightPercent,ic
   const products=estimate.lines.filter(l=>l.kind==='product');
   return <section className="note" aria-label="Revisão da estimativa por item"><h3>Valores por item</h3><p className="muted">Confira os valores da pesquisa e ajuste o que precisar antes de enviar à Diretoria Geral.</p>
     <div ref={itemsBlock}>{editable.map(form)}</div>
-    <div className="budget-fields"><label className="field"><span>Desconto geral da compra (R$, opcional)</span><input key={r.id} ref={generalDiscount} type="number" min="0" step="0.01" defaultValue={estimate.orderDiscount??0}/><small>Para desconto adicional da loja sobre o pedido inteiro. Grave em Salvar todos os itens.</small></label><label className="field"><span>Acréscimo sobre o total (%, opcional)</span><input ref={markup} type="number" min="0" step="0.01" defaultValue={estimate.markupPercent??0}/><small>Aplicado depois dos descontos, incluindo o frete.</small></label></div>
-    {editable.length>0&&<button type="button" className="button primary" disabled={busy} onClick={()=>void saveAll()}>Salvar todos os itens</button>}
-    {typeof freightPercent==='number'&&r.form?.kind!=='digital'&&<button type="button" className="text-button" disabled={busy} onClick={()=>void send('estimate_freight_percent')}>Recalcular fretes pelo percentual</button>}
+    <div className="budget-fields"><label className="field"><span>Desconto geral da compra (R$, opcional)</span><input key={r.id} ref={generalDiscount} onChange={()=>mark('order')} type="number" min="0" step="0.01" defaultValue={estimate.orderDiscount??0}/><small>Para desconto adicional da loja sobre o pedido inteiro. Grave em Salvar todos os itens.</small></label><label className="field"><span>Acréscimo sobre o total (%, opcional)</span><input ref={markup} onChange={()=>mark('order')} type="number" min="0" step="0.01" defaultValue={estimate.markupPercent??0}/><small>Aplicado depois dos descontos, incluindo o frete.</small></label></div>
+    {editable.length>0&&<button type="button" className="button primary" disabled={busy||!edited.size} onClick={()=>void saveAll()}>Salvar todos os itens</button>}
+    <fieldset disabled={edited.size>0||busy}>{typeof freightPercent==='number'&&r.form?.kind!=='digital'&&<button type="button" className="text-button" disabled={busy} onClick={()=>void send('estimate_freight_percent')}>Recalcular fretes pelo percentual</button>}
     <EstimateIcmsFill request={r} estimate={estimate} busy={busy} send={send} icms={icms}/>
     <div className="actions">{products.map(l=>{const i=l.itemIndex!;return <button type="button" key={i} className="button secondary" disabled={busy||!!l.searchRevision} onClick={()=>void redo(i)}>{l.searchRevision?'Busca em andamento: '+r.items[i]?.name:'Refazer busca de '+r.items[i]?.name}</button>})}</div>
+    </fieldset>
     {history.length>0&&<details><summary>Histórico do preenchimento ({history.length})</summary>{history.map((h,k)=><div className="source-row" key={k}><strong>{h.kind==='freight'?'Frete de ':h.kind==='icms'?'ICMS de ':''}{r.items[h.itemIndex]?.name}: {value(h.previous)} → {value(h.line)}</strong><small>{h.actor} · {when(h.at)} · {label(h)}</small></div>)}</details>}
   </section>;
 }
@@ -107,11 +114,12 @@ function EstimateIcmsFill({request:r,estimate,busy,send,icms}:{request:Purchase;
 // Composição da estimativa (tickets 06 e 08): produtos, frete, ICMS e total geral em colunas e
 // linhas separadas, para a Diretoria Administrativa e a Diretoria Geral. Cada parcela entra uma vez.
 export function EstimateComposition({request:r,estimate}:{request:Purchase;estimate:EstimateView}){
+  const coverage=estimateCoverage(r,estimate);
   const freightOf=(i:number)=>estimate.lines.find(l=>l.kind==='freight'&&l.itemIndex===i);
   const whole=estimate.lines.find(l=>l.kind==='freight'&&l.itemIndex===undefined);
   const freight=estimateFreight(estimate),icms=estimateIcms(estimate),products=Math.round((estimateLinesTotal(estimate.lines,r.items)-freight-icms)*100)/100;
-  const cell=(l?:EstimateLine)=>!l?'—':l.origin==='not_applicable'?'Não se aplica':l.origin==='awaiting_accountant'?'Aguardando contador':l.value===null?(l.origin==='to_check'?'A conferir':'Pendente'):money(l.value);
+  const cell=(l?:EstimateLine)=>!l?'Não informado':l.origin==='not_applicable'?'Não se aplica':l.origin==='awaiting_accountant'?'Aguardando contador':l.value===null?(l.origin==='to_check'?'A conferir':'Pendente'):money(l.value);
   return <div className="table-scroll"><table className="budget-table estimate-composition"><caption>Composição da estimativa</caption><thead><tr><th>Item</th><th>Subtotal dos produtos</th><th>Frete estimado</th><th>Origem do frete</th></tr></thead><tbody>
     {r.items.map((item,i)=>{const p=estimate.lines.find(l=>l.kind==='product'&&l.itemIndex===i),f=freightOf(i);return <tr key={i}><td>{item.name} · {item.quantity} {item.unit}</td><td>{p?.value!=null?<><strong>{money(Math.round(p.value*item.quantity*100)/100)}</strong><br/>{item.quantity} × {money(p.grossUnitPrice??(p.value+(p.unitDiscount??0)))} por {item.unit}{!!p.lineDiscount&&<small>Desconto do item · {money(p.lineDiscount)}</small>}{!!p.unitDiscount&&<small>Desconto aplicado por unidade · {money(p.unitDiscount)}</small>}</>:'Pendente'}</td><td>{whole?'—':cell(f)}</td><td>{whole||!f?'—':originLabel(f)}</td></tr>})}
-  </tbody><tfoot><tr><th>Produtos</th><td>{money(products)}</td><td></td><td></td></tr><tr><th>Frete estimado</th><td></td><td>{whole?cell(whole):money(freight)}</td><td>{whole?originLabel(whole):''}</td></tr>{!!estimate.orderDiscount&&<tr><th>Desconto geral</th><td>− {money(estimate.orderDiscount)}</td><td colSpan={2}/></tr>}{!!estimate.markupPercent&&<tr><th>Acréscimo ({estimate.markupPercent}%)</th><td>{money(markupAmount(products+freight+icms-(estimate.orderDiscount??0),estimate.markupPercent))}</td><td colSpan={2}/></tr>}<tr><th>Total geral</th><td colSpan={3}><strong>{money(estimate.total)}</strong></td></tr></tfoot></table></div>;
+  </tbody><tfoot><tr><th>Produtos</th><td>{coverage.known?money(products):'Não informado'}</td><td></td><td></td></tr><tr><th>Frete estimado</th><td></td><td>{whole?cell(whole):coverage.hasFreight?money(freight):r.form?.kind==='digital'?'Não se aplica':'Não informado'}</td><td>{whole?originLabel(whole):''}</td></tr>{!!estimate.orderDiscount&&<tr><th>Desconto geral</th><td>− {money(estimate.orderDiscount)}</td><td colSpan={2}/></tr>}{!!estimate.markupPercent&&<tr><th>Acréscimo ({estimate.markupPercent}%)</th><td>{money(markupAmount(products+freight+icms-(estimate.orderDiscount??0),estimate.markupPercent))}</td><td colSpan={2}/></tr>}<tr><th>{coverage.partial?'Total parcial':'Total geral'}</th><td colSpan={3}><strong>{coverage.hasAmount?money(estimate.total):'Não informado'}</strong></td></tr></tfoot></table></div>;
 }

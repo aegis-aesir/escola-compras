@@ -46,11 +46,21 @@ export function transition(old:Purchase,b:any,me:{role:Member['role'];name:strin
     }
     case 'estimate_item':{
       permit('administrativo');stage('admin_review');
-      const entries=estimateItemsSchema.parse(b.entries);
+      const adjustmentsOnly=b.changedValuesOnly===true&&Array.isArray(b.entries)&&b.entries.length===0&&(b.orderDiscount!==undefined||b.markupPercent!==undefined);
+      const entries=adjustmentsOnly?[]:estimateItemsSchema.parse(b.entries);
       if(entries.some(x=>x.researchedOn>todayManaus(now)))throw new FlowError('A data de pesquisa não pode estar no futuro.');
       try{
-        const filled=fillEstimateItems(old,entries,me.name,now,freightPolicy(old,settings,now));
-        const freight=entries.flatMap(entry=>entry.freight===undefined?[]:[{itemIndex:entry.itemIndex,value:entry.freight,sourceName:entry.sourceName,sourceUrl:entry.sourceUrl}]);
+        const productEntries=b.changedValuesOnly===true?entries.filter(entry=>{
+          const item=old.items[entry.itemIndex];
+          const prev=old.estimate?.lines?.find(l=>l.kind==='product'&&l.itemIndex===entry.itemIndex);
+          if(!item||prev?.value==null)return true;
+          const price=prev.grossUnitPrice??Math.round((prev.value+(prev.unitDiscount??0))*100)/100;
+          const discount=prev.lineDiscount??Math.round((prev.unitDiscount??0)*item.quantity*100)/100;
+          return price!==entry.unitPrice||discount!==(entry.lineDiscount??0)||prev.sourceName!==entry.sourceName||
+            (prev.sourceUrl??'')!==(entry.sourceUrl??'')||!!prev.localSource!==!!entry.localSource||prev.researchedOn!==entry.researchedOn;
+        }):entries;
+        const filled=fillEstimateItems(old,productEntries,me.name,now,freightPolicy(old,settings,now));
+        const freight=entries.flatMap(entry=>entry.freight===undefined||(b.changedValuesOnly===true&&old.estimate?.lines?.some(l=>l.kind==='freight'&&l.itemIndex===entry.itemIndex&&l.value===entry.freight))?[]:[{itemIndex:entry.itemIndex,value:entry.freight,sourceName:entry.sourceName,sourceUrl:entry.sourceUrl}]);
         if(freight.length){
           const revised=fillEstimateFreight({...old,estimate:filled.estimate},freight,me.name,now,freightPolicy(old,settings,now));
           filled.estimate=revised.estimate;
@@ -67,7 +77,7 @@ export function transition(old:Purchase,b:any,me:{role:Member['role'];name:strin
         if(!Number.isSafeInteger(Math.round(filled.estimate.total*100)))throw new FlowError('Total acima do limite suportado.');
         data.estimate=filled.estimate;data.estimateEditHistory=[...(old.estimateEditHistory||[]),...filled.edits];
       }catch(error){if(error instanceof EstimateEditError)throw new FlowError(error.message,error.status);throw error}
-      action='Revisão da estimativa: preço informado pela diretoria administrativa para '+entries.map(x=>old.items[x.itemIndex].name).join(', ');break;
+      action=adjustmentsOnly?'Desconto ou acréscimo geral da estimativa atualizado':'Revisão dos valores da estimativa pela diretoria administrativa para '+entries.map(x=>old.items[x.itemIndex].name).join(', ');break;
     }
     case 'accept_estimate_item':{
       permit('administrativo');stage('admin_review');

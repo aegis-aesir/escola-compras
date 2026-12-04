@@ -81,7 +81,7 @@ export default function DashboardShell({view,allowedViews,role,userName,roleLabe
         <div className="topbar-context">
           <button type="button" className="mobile-menu-button icon-button" aria-label="Abrir navegação" aria-expanded={mobileOpen} aria-controls="dashboard-navigation" onClick={()=>setMobileOpen(true)}><Menu size={20}/></button>
           <span className="topbar-logo"><img src="/estrela-2026.png" alt=""/></span>
-          <div><strong>Olá, {firstName}</strong><small>{formatManausDate()} · {activeLabel}</small></div>
+          <div><strong>Olá, {firstName}</strong><small>{activeLabel} · {formatManausDate()}</small></div>
         </div>
         <div className="topbar-actions">
           <span className="workspace-label"><span/> Colégio Estrelas</span>
