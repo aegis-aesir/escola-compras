@@ -839,3 +839,7 @@ Pesquisa com equivalentes: tipo, função e formato preservados; atributos acess
 ### Busca direta nos catálogos das lojas
 
 O executor do Hermes abre as páginas de busca das lojas no navegador do perfil Operacional. Tinta de impressora usa exclusivamente a Tecmasternet. Informática começa por Infostore e Truedata. Para higiene, a primeira rodada reúne Queiroz, Cocil, Mercado Livre e Amazon. A busca geral por outras lojas só é acionada após os catálogos e as referências aplicáveis, quando falta oferta verificada. Alteração em integrations/hermes, sem migração ou alteração do Site.
+
+### Dois atalhos do Dashboard · 04/12/2026
+
+Branch `codex/compras`, implementação `cb7c3d9`, base 2026.12.04.5. O cartão de decisão da DG abre a fila correspondente. Ver todas abre a consulta pesquisável por perfil. Arquivos compartilhados em app/dashboard.tsx, app/dashboard-shell.tsx, app/process-navigation.ts e app/globals.css. Sem migração. Testes locais com sete pedidos fictícios, cliques e busca no DOM simulado em cinco perfis, navegação, autenticação, workflow, tipos e build aprovados. Publicação pendente de autorização.
