@@ -1,4 +1,4 @@
-import {researchObservationSchema,type ResearchObservation} from '../app/research-events';
+import {researchObservationSchema,sanitizeResearchObservation,type ResearchObservation} from '../app/research-events';
 import {basicDispenser,incompatibleDispenser,summarizeMarket,type MarketOffer} from '../app/estimate-market';
 import {classifyEvidence,classifyFreight,reviewCandidate} from '../integrations/openclaw/price-evidence.mjs';
 import {schoolFreightDestination} from '../app/school-destination';
@@ -475,7 +475,7 @@ export async function claimJob(db:D1Database,env:IntegrationEnv,now:string,canSe
           if(!sectorSources.some(source=>source.url===url.href))sectorSources.push({url:url.href,supplier:ref.supplier});
           if(sectorSources.length===5)break;
         }
-        return {...next,version:j.version+1,estimateProtocol,freightSimulation,sectorSources};
+        return {...next,version:j.version+1,estimateProtocol,researchTrace:'query-v1',freightSimulation,sectorSources};
       }
       return {...next,...(j.type==='estimate_search'&&j.item?{query:j.query+' menor preço'+(basicDispenser(j.item,j.researchCriteria)?' acionamento manual -automático -automatica -sensor':'')}:{}),version:j.version+1,...(freightSimulation&&j.item?{marketSearch:[j.researchCriteria?.searchName||j.item.name,basicDispenser(j.item,j.researchCriteria)?'manual -sensor':'','preço loja Manaus',...(isHygieneDispenser(j.item.name)?['('+hygieneStores.map(name=>'"'+name+'"').join(' OR ')+')']:[])].join(' ')}:{}),...(freightSimulation?{freightSimulation}:{})};}
     trace('cas_not_matched');
@@ -539,7 +539,7 @@ export async function completeJob(db:D1Database,input:unknown,now:string) {
   }
   if(j.type==='estimate_search'){
     const allowed=j.researchCriteria?.authorizedSites;
-    const events=(b.researchEvents??[]).filter(event=>!event.store||allowed?.includes(event.store));
+    const events=(b.researchEvents??[]).filter(event=>!event.store||allowed?.includes(event.store)).map(event=>sanitizeResearchObservation(event,j.researchCriteria));
     next.researchEvents=appendResearchEvents(j,[...events,{stage:'execution',round:'system',at:now,
       code:next.state==='review'?'completed':'unavailable'}]);
   }

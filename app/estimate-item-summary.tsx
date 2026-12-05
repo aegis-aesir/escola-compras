@@ -3,7 +3,7 @@ import type {EstimateLine, EstimateView} from './estimate-lines';
 import type {IntegrationJob} from './integration-model';
 import {isCurrentEstimateJob} from './estimate-criteria';
 import {estimateProgress} from './estimate-progress';
-import {researchStageLabels, researchCodeLabels} from './research-events';
+import {researchStageLabels, researchCodeLabels, researchStepLabels} from './research-events';
 
 const manaus=(stamp:string)=>new Date(stamp).toLocaleString('pt-BR',{timeZone:'America/Manaus'});
 const amount=(value:number|null|undefined)=>value==null?'Não informado':money(value);
@@ -21,6 +21,8 @@ function JobDetails({job,current}:{job:IntegrationJob;current:boolean}){
       <time dateTime={event.at}>{manaus(event.at)}</time> · tentativa {event.attempt}
       {event.store&&<> · {event.store}</>} · {researchStageLabels[event.stage]} · {researchCodeLabels[event.code]}
       {event.round!=='system'&&<> · {event.round==='similar'?'equivalentes':'produto exato'}</>}
+      {event.step&&<> · {researchStepLabels[event.step]}</>}
+      {event.query&&<> · “{event.query}”</>}
     </li>)}</ol>}
     <details><summary>Identificação técnica</summary>
       <small>Tarefa {job.id} · Revisão {job.researchCriteria?.revision??job.estimateRevision??job.id}</small>

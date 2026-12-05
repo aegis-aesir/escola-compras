@@ -63,7 +63,7 @@ def execute(data, provider=None):
         return research(data, decide,
                         lambda query: execute({"op":"search","query":query,"count":5}, provider)["results"],
                         lambda url: execute({"op":"extract","url":url}, provider), execute, browser_search,
-                        lambda domain, terms: catalog(domain, terms, browser_exec, decide))
+                        lambda domain, terms, explore=True: catalog(domain, terms, browser_exec, decide if explore else None))
     if data.get("op") == "analyze":
         required = ("item","pages")
         optional = ("researchCriteria","researchItem","freightSimulation")

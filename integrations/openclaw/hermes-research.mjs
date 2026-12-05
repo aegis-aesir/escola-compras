@@ -93,8 +93,21 @@ function validOffer(page, candidate) {
 }
 
 // Do not pass through exception messages, article text, URLs, or other provider fields.
-function traceEvents(events, sites) {
+// A query is kept only as words that already exist in the administrative criteria.
+function criteriaWords(criteria) {
+  return new Set([criteria?.searchName, criteria?.brandModel, criteria?.minimumRequirements]
+    .flatMap(text => String(text ?? '').match(/[\p{L}\p{N},.]+/gu) ?? []).map(word => word.toLocaleLowerCase('pt-BR')));
+}
+function traceQuery(query, words) {
+  if (typeof query !== 'string') return undefined;
+  const kept = (query.match(/[\p{L}\p{N},.]+/gu) ?? []).filter(word => words.has(word.toLocaleLowerCase('pt-BR')));
+  const text = kept.join(' ').slice(0, 120).replace(/^[ ,.]+|[ ,.]+$/g, '');
+  return text || undefined;
+}
+// Query and step travel only to a Site that announced researchTrace 'query-v1' (strict schema in older Sites).
+function traceEvents(events, sites, criteria, withQuery = false) {
   if (!Array.isArray(events)) return [];
+  const words = withQuery ? criteriaWords(criteria) : new Set();
   const stages = new Set(['execution','search','open','validation','price','freight']);
   const codes = new Set(['started','found','empty','unavailable','blocked','timeout','incompatible','unconfirmed','not_shown','verified','failed','completed']);
   return events.slice(0,200).flatMap(event => {
@@ -102,7 +115,10 @@ function traceEvents(events, sites) {
         !['exact','similar'].includes(event.round) || typeof event.at!=='string' ||
         !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(event.at) ||
         !Number.isFinite(Date.parse(event.at)) || (event.store!==undefined && !sites.includes(event.store))) return [];
-    return [{stage:event.stage,code:event.code,round:event.round,at:event.at,...(event.store?{store:event.store}:{})}];
+    const query = event.stage === 'search' ? traceQuery(event.query, words) : undefined;
+    const step = withQuery && event.stage === 'search' && ['initial','reformulated','category'].includes(event.step) ? event.step : undefined;
+    return [{stage:event.stage,code:event.code,round:event.round,at:event.at,...(event.store?{store:event.store}:{}),
+      ...(query?{query}:{}),...(step?{step}:{})}];
   });
 }
 
@@ -118,7 +134,7 @@ export async function transportEstimate(config, job, run) {
       typeof response.analysisReason !== 'string' || !response.analysisReason.trim() || response.analysisReason.length > 800) {
     throw new Error('Resposta Hermes incompatível.');
   }
-  const researchEvents=traceEvents(response.researchEvents,job.researchCriteria?.authorizedSites??[]);
+  const researchEvents=traceEvents(response.researchEvents,job.researchCriteria?.authorizedSites??[],job.researchCriteria,job.researchTrace==='query-v1');
   if(response.retryableFailure===true){
     if(response.offers.length || response.candidates.length)throw new Error('Resposta Hermes incompatível.');
     return {jobId:job.id,leaseToken:job.leaseToken,outcome:'error',researchEvents,

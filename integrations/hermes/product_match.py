@@ -83,13 +83,16 @@ def validate_match(data, answer):
         if not isinstance(quotes, list) or not quotes or not all(
                 isinstance(q, str) and 3 <= len(normalize(q)) <= 2000 and normalize(q) in text for q in quotes):
             return {"status": "needs_review", "reason": "A página não comprova o requisito: " + checks[key][:300]}
-        target = VOLUME.fullmatch(checks[key].strip()) if key.startswith("minimum") else None
-        if target:
-            requested = volume_ml(target)
+        # Volume is a product attribute (18 L can), never the requested quantity. A single
+        # volume named in a requirement must be proven by the same offer and its title.
+        exact = VOLUME.fullmatch(checks[key].strip()) if key.startswith("minimum") else None
+        named = {volume_ml(m) for m in VOLUME.finditer(checks[key])}
+        if exact or len(named) == 1:
+            requested = volume_ml(exact) if exact else next(iter(named))
             title_volumes = {volume_ml(m) for m in VOLUME.finditer(page.get("title") or "")}
             proven = {volume_ml(m) for quote in quotes for m in VOLUME.finditer(quote)}
-            if proven != {requested} or (title_volumes and requested not in title_volumes):
-                return {"status": "needs_review", "reason": "Volume da oferta principal sem comprovação para " + checks[key]}
+            if (proven != {requested} if exact else requested not in proven) or (title_volumes and requested not in title_volumes):
+                return {"status": "needs_review", "reason": "Volume da oferta principal sem comprovação para " + checks[key][:300]}
     return answer
 
 

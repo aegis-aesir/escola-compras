@@ -10,7 +10,7 @@ def research(data, decide, *args):
     search, extract, analyze = args
     data = {**data, "researchCriteria":{"authorizedSites":["amazon.com.br","mercadolivre.com.br","google"]}}
     return run_research(data, classify_or_decide, search, extract, analyze,
-                        browser_search=lambda q: {"results": search(q)}, catalog_search=lambda *args: [])
+                        browser_search=lambda q: {"results": search(q)}, catalog_search=lambda *args, **kw: [])
 
 
 class ItemResearchTest(unittest.TestCase):
@@ -23,9 +23,13 @@ class ItemResearchTest(unittest.TestCase):
                 self.assertNotIn("INTELBRAS",str(ctx))
                 return {"categoria":"informatica"}
             by_criteria({"key":{},"item":{"name":"INTELBRAS"},"researchCriteria":criteria},
-                        decide,None,None,None,catalog_search=lambda domain,q: terms.append(q) or [])
-            self.assertEqual(terms,["kit teclado e mouse Logitech MK120 com fio"]+
-                             (["kit teclado e mouse com fio"] if similar else []))
+                        decide,None,None,None,catalog_search=lambda domain,q,**kw: terms.append(q) or [])
+            # The first query of each pass keeps the configured criteria; reformulations are bounded.
+            self.assertEqual(terms[0],"kit teclado e mouse Logitech MK120 com fio")
+            if similar:
+                self.assertIn("kit teclado e mouse com fio",terms)
+            self.assertLessEqual(len(terms),10)
+            self.assertTrue(all(w in "kit teclado e mouse Logitech MK120 com fio" for q in terms for w in q.split()))
 
     def test_incompatible_refill_triggers_new_search(self):
         queries = []
@@ -78,7 +82,7 @@ class ItemResearchTest(unittest.TestCase):
                     if "resultados" in context:
                         return {"urls":[row["url"] for row in context["resultados"]]}
                     return {"queries":["outras lojas"]}
-                def catalog(domain, terms):
+                def catalog(domain, terms, **kw):
                     catalogs.append(domain)
                     return [{"url":"https://" + domain + "/produto"}]
                 def google(query):

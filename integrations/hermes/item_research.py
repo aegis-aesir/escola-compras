@@ -31,6 +31,41 @@ def catalog_terms(description, brand, minimum):
     return query
 
 
+SIZE = re.compile(r"(?<![\w.,])\d+(?:[.,]\d+)?\s*(?:ml|l|litros?|kg|g|mm|cm|m)\b", re.I)
+MAX_QUERIES_PER_STORE = 5
+
+
+def criteria_vocabulary(*texts):
+    return {w.casefold() for text in texts for w in re.findall(r"[\w,.]+", text or "")}
+
+
+def criteria_query(query, vocabulary):
+    """Only words from the administrative criteria may appear in a query or in its diagnostic."""
+    words = [w for w in re.findall(r"[\w,.]+", query or "") if w.casefold() in vocabulary]
+    return " ".join(words)[:120].strip(" ,.")
+
+
+def query_variants(name, brand, minimum):
+    """Deterministic reformulations, broad to narrow is avoided: each one removes noise."""
+    compact = lambda text: re.sub(r"(?<=\d)\s+(?=(?:ml|l|kg|g|mm|cm|m)\b)", "", text, flags=re.I)
+    without_size = " ".join(SIZE.sub(" ", name).split())
+    words = without_size.split()
+    variants = [catalog_terms(name, brand, minimum), compact(name), without_size,
+                " ".join(words[1:]) if len(words) > 2 else ""]
+    return unique_queries(variants)
+
+
+def unique_queries(queries):
+    seen, out = set(), []
+    for query in queries:
+        query = " ".join((query or "").split())
+        key = query.casefold()
+        if query and key not in seen:
+            seen.add(key)
+            out.append(query)
+    return out
+
+
 def research(data, decide, search, extract, analyze, browser_search=None, catalog_search=None):
     criteria = data.get("researchCriteria") or {}
     name = (criteria.get("searchName") or "").strip()
@@ -43,7 +78,7 @@ def research(data, decide, search, extract, analyze, browser_search=None, catalo
         passes.append(("", True))
     results, errors, events = [], [], []
     lock = Lock()
-    def observe(stage, code, store=None, similar=False):
+    def observe(stage, code, store=None, similar=False, query=None, step=None):
         with lock:
             if len(events) >= 200:
                 return
@@ -51,6 +86,10 @@ def research(data, decide, search, extract, analyze, browser_search=None, catalo
                      "at":datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00","Z")}
             if store:
                 entry["store"] = store
+            if query:
+                entry["query"] = query
+            if step:
+                entry["step"] = step
             events.append(entry)
     for brand, similar in passes:
         item = {k: data["item"][k] for k in ("quantity","unit","category","subscription") if k in data["item"]}
@@ -62,7 +101,7 @@ def research(data, decide, search, extract, analyze, browser_search=None, catalo
         try:
             results.append(research_pass({**data,"item":item,"researchItem":item,"researchCriteria":selected},
                                          decide, search, extract, analyze, browser_search, catalog_search, terms,
-                                         lambda stage,code,store=None: observe(stage,code,store,similar)))
+                                         lambda stage,code,store=None,**extra: observe(stage,code,store,similar,**extra)))
         except Exception as exc:
             code = "timeout" if isinstance(exc,TimeoutError) else "unavailable" if isinstance(exc,(OSError,RuntimeError)) else "failed"
             observe("execution",code,similar=similar)
@@ -86,7 +125,7 @@ def research(data, decide, search, extract, analyze, browser_search=None, catalo
     return merged
 
 
-def research_pass(data, decide, search, extract, analyze, browser_search=None, catalog_search=None, terms=None, observe=lambda *args:None):
+def research_pass(data, decide, search, extract, analyze, browser_search=None, catalog_search=None, terms=None, observe=lambda *args, **kwargs: None):
     context = {k:data[k] for k in ("item","researchItem","researchCriteria","freightSimulation") if k in data}
     planning = dict(context)
     criteria = context.get("researchCriteria") or {}
@@ -225,17 +264,73 @@ def research_pass(data, decide, search, extract, analyze, browser_search=None, c
                 raise ValueError("Plano de pesquisa inválido")
         rows = {}
         def discover(query):
-            try:
-                if not domains:
-                    return None
-                group = catalog_search(query, terms)
-                observe("search","found" if group else "empty" if getattr(group,"confirmed_empty",False) else "unconfirmed",
-                        "maps" if query=="google.com" else query)
-                return group
-            except Exception as exc:
-                observe("search","timeout" if isinstance(exc,TimeoutError) else "unavailable",
-                        "maps" if query=="google.com" else query)
+            if not domains:
                 return None
+            store = "maps" if query == "google.com" else query
+            if query == "google.com":
+                try:
+                    group = catalog_search(query, terms)
+                except Exception as exc:
+                    observe("search","timeout" if isinstance(exc,TimeoutError) else "unavailable",store)
+                    return None
+                observe("search","found" if group else "empty" if getattr(group,"confirmed_empty",False) else "unconfirmed",store)
+                return group
+            return adaptive_catalog(query, store)
+        def adaptive_catalog(domain, store):
+            """Reformulate the catalog query within the store without relaxing acceptance criteria.
+
+            Order: deterministic variants, then up to two model reformulations restricted to
+            criteria words, then a single category/filter exploration. Bounded by query count and time."""
+            name = criteria.get("searchName") or context["item"].get("name") or terms
+            brand = criteria.get("brandModel") or ""
+            minimum = criteria.get("minimumRequirements") or ""
+            vocabulary = criteria_vocabulary(name, brand, minimum)
+            variants = query_variants(name, brand, minimum)
+            tried, result = [], None
+            def attempt(query, step, explore=False):
+                nonlocal result
+                # One slot is reserved for the category/filter exploration.
+                if len(tried) >= MAX_QUERIES_PER_STORE - (0 if explore else 1) or (not explore and query.casefold() in tried):
+                    return None
+                if monotonic() - started > 300:
+                    observe("search","timeout",store,step=step)
+                    return None
+                tried.append(query.casefold())
+                shown = criteria_query(query, vocabulary)
+                try:
+                    group = catalog_search(domain, query, explore=explore)
+                except Exception as exc:
+                    observe("search","timeout" if isinstance(exc,TimeoutError) else "unavailable",store,query=shown,step=step)
+                    return None
+                result = group if result is None or group else result
+                observe("search","found" if group else "empty" if getattr(group,"confirmed_empty",False) else "unconfirmed",
+                        store,query=shown,step=step)
+                return group or None
+            for index, query in enumerate(variants[:3]):
+                found = attempt(query, "initial" if index == 0 else "reformulated")
+                if found:
+                    return found
+            try:
+                plan = decide("A busca no catálogo da loja não trouxe produtos. Proponha até duas consultas curtas "
+                              "para o buscador da própria loja, usando apenas palavras dos critérios (sem medidas "
+                              "repetidas, sem nome da loja, sem operadores). Não relaxe os critérios: a conferência "
+                              "do produto continua exigindo todos os mínimos. "
+                              'Responda {"consultas":["...","..."]}.',
+                              {"criterios":{"searchName":name,"brandModel":brand,"minimumRequirements":minimum},
+                               "tentadas":tried})
+                proposed = plan.get("consultas") if isinstance(plan, dict) else None
+            except Exception:
+                proposed = None
+            extra = unique_queries([criteria_query(q, vocabulary) for q in (proposed or []) if isinstance(q, str)])[:2]
+            for query in unique_queries(extra + variants[3:]):
+                found = attempt(query, "reformulated")
+                if found:
+                    return found
+            if result is not None:
+                found = attempt(variants[-1] if len(variants) > 1 else variants[0], "category", explore=True)
+                if found:
+                    return found
+            return result
         queries=[q[:500] for q in queries if isinstance(q,str) and q.strip()][:len(domains) or 4]
         if not queries:
             raise ValueError("Hermes não definiu consultas para o item.")
