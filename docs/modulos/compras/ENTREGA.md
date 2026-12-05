@@ -1,3 +1,46 @@
+# Mesa de compras na aba Solicitação e Dashboard de Compras — 05/12/2026
+
+Branch `codex/mesa-dashboard` (worktree `/srv/ia/projetos/ceea-manager/mesa-dashboard`), base `main` `04dd063`. Sem migração, sem endpoint novo, sem mudança na API, nas permissões ou na navegação dos perfis. Não mesclado na main e não publicado.
+
+## O que mudou
+
+- **Aba Solicitação (Master e Diretoria Administrativa)** recebe todo o conteúdo da antiga "Mesa de compras" (que era a tela do menu Dashboard): **Precisa da sua ação**, **Em acompanhamento**, **Ver todas**, **Aguardando decisão da DG (n)**, **Agente WhatsApp** e **Atividade recente**. A lista anterior da aba (pendências, adiadas e rejeitadas) continua disponível no novo filtro **Mostrar → Pendências, adiadas e rejeitadas**; sem filtro, os rejeitados aparecem em **Não aprovadas**. Busca e filtro de status valem para tudo. O nome da aba continua "Solicitação". Regras em `app/request-desk.ts`.
+- **Dashboard** (`app/purchase-dashboard.ts` + `app/purchase-dashboard-panel.tsx`): métricas (precisa da sua ação, em andamento, aguardando a DG, prazos em até 7 dias), solicitações por etapa (mesma regra das abas, com atalho para cada fila), com quem está (ADM, DG, setores, pesquisa automática), paradas há mais tempo, prazos vencendo (prazo da etapa e data necessária; vencidos e próximos 7 dias), valores do mês (estimado, necessidade aprovada pela DG e realizado, competência em America/Manaus, mesma base do Resumo Mensal), pesquisas e cotações automáticas (em andamento, conferir, com falha, últimas falhas, contato da ponte e chave de envio; só Master/ADM), atalhos e atividade recente.
+- **Diretoria Geral**: não tem a aba Solicitação (regra atual mantida). Por isso as listas da Mesa dela (Precisa da sua ação = fila da DG; Em acompanhamento) continuam no Dashboard, abaixo dos indicadores.
+- **Setor e Financeiro**: não têm Dashboard no menu (regra atual mantida). Ganharam quatro indicadores no topo da Solicitação, calculados só sobre o que já recebem (Setor sem valores; Financeiro só pedidos com aprovação da DG).
+- Menu: "Todas as solicitações" fica destacada sob Solicitação para Master/ADM e sob Dashboard para a DG.
+
+## Comparação Mesa × Solicitação (antes)
+
+| Item | Mesa (menu Dashboard) | Solicitação | Agora |
+| --- | --- | --- | --- |
+| Perfis com acesso | admin, administrativo, geral | admin, administrativo, solicitante, financeiro | iguais (sem mudança) |
+| Precisa da sua ação / Em acompanhamento (pedidos ativos) | sim (admin, adm, geral) | só Setor e Financeiro | Solicitação (admin/adm); Dashboard (geral); Setor/Financeiro como antes |
+| Pendências, adiadas e rejeitadas (admin/adm) | não (rejeitadas fora) | sim | Solicitação: filtro Mostrar + seção Não aprovadas |
+| Busca e filtro de status | não | sim | sim, sobre toda a lista |
+| Ver todas / Aguardando decisão da DG | sim | não | Solicitação (admin/adm) e indicadores do Dashboard (geral) |
+| Agente WhatsApp (admin/adm) | sim | não (só em Cotação) | Solicitação e atalhos do Dashboard |
+| Atividade recente | sim | não | Solicitação (admin/adm) e Dashboard |
+| Nova solicitação | sim (admin/adm) | sim | sem mudança |
+| Meus rascunhos / Rascunhos e arquivadas (Master) | não | sim | sem mudança |
+| Dados da API | mesmos do perfil | mesmos do perfil | sem mudança |
+
+## Testes
+
+- Novo `scripts/purchase-dashboard-test.mjs`: cálculos (etapas, responsáveis, paradas, prazos, valores com competência de Manaus, tarefas) e recorte dos cinco perfis; aba unificada não perde nenhum pedido da Mesa nem da lista anterior.
+- Passaram: `tsc --noEmit`, `npm run build`, `workflow-test`, `process-navigation-test`, `request-work-test`, `finance-profile-test`, `estimate-redesign-test`, `unified-archives-test`, `redesign-shell-test`, `request-archive-test`, `local-auth-test`. ESLint de `app/dashboard.tsx` igual à main (0 erros, 11 avisos antigos); arquivos novos sem avisos. `estimate-store-freight-test` já falhava na main (texto antigo da interface).
+
+## Prévia
+
+Homologação isolada, análoga à da porta 5185 (mesmo servidor de perfis fictícios, cópia própria): `http://localhost:5186/homologacao` no navegador interno do T3, escolher um dos cinco perfis. D1/R2 em memória (Miniflare), 13 pedidos fictícios recriados a cada reinício, ponte e conexões externas bloqueadas. Scripts em `~/.cache/ceea-hml-mesa-dashboard/` (`publicar-local.sh` refaz a prévia com o `dist` atual; só mexe na 5186). Capturas locais em `outputs/capturas/` (fora do Git).
+
+## O que falta / decisões
+
+- Victor: conferir na prévia e decidir se Setor e Financeiro devem ganhar o Dashboard completo no menu (hoje só o resumo na Solicitação, para não mudar a navegação dos perfis).
+- Coordenador: integrar na main, versão visível e publicação.
+
+---
+
 # E1 ticket 08 — ICMS estimado pela diferença de alíquota — 28/11/2026
 
 Branch **codex/compras**, base **4ba2a04** (v2026.11.28.1). Premissa fiscal do usuário (27/11/2026): a escola paga o DIFAL nas compras de outro estado. **Sem migração D1**: tabela e chave no JSON dos ajustes da escola (`icmsTables`, `icmsEnabled`, histórico em `estimateSettingsHistory`) e o ICMS em `estimate.lines` (`kind:'icms'`; campos `originState`, `originStateVerified`, `originStateSource`, `icmsException`, `icmsInternalRate`, `icmsInterstateRate`, `icmsRate`, `icmsBasis`, `icmsTableFrom`; `EstimateEdit.kind:'icms'` e `action:'icms_table'`). **Ponte não muda** (nenhum arquivo do CT 105).

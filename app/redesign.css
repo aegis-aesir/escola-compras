@@ -579,6 +579,7 @@ button.dash-bar:focus-visible,.dash-list button:focus-visible {outline:3px solid
 .dash-money dd {margin:6px 0 4px;font-size:1.2rem;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .dash-money small {color:var(--muted);font-size:.78rem}
 .dash-foot {font-size:.82rem;margin:0}
+.dash-jobs-scroll {overflow-x:auto}
 .dash-jobs {width:100%;border-collapse:collapse}
 .dash-jobs th,.dash-jobs td {padding:10px var(--ui-space);text-align:left;border-bottom:1px solid var(--line)}
 .dash-jobs td {font-variant-numeric:tabular-nums}
@@ -590,5 +591,6 @@ button.dash-bar:focus-visible,.dash-list button:focus-visible {outline:3px solid
 @media(max-width:600px){
  .dash-money {grid-template-columns:minmax(0,1fr)}
  .dash-bar {grid-template-columns:minmax(0,1fr) 60px 28px;gap:8px}
- .dash-jobs th,.dash-jobs td {padding:8px 10px;font-size:.85rem}
+ .dash-jobs th,.dash-jobs td {padding:8px 6px;font-size:.8rem}
+ .dash-jobs thead th {font-size:9px;letter-spacing:.02em}
 }
