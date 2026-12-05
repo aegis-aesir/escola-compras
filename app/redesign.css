@@ -513,7 +513,7 @@ td,td small,.title-link,.member-row,.supplier p,.integration-banner p {overflow-
 
 /* Mesa e detalhe compartilham a mesma lista por etapa. */
 .desk-layout {display:grid;gap:18px}
-.desk-links {display:flex;flex-wrap:wrap;gap:12px}
+.desk-links {display:flex;flex-wrap:wrap;gap:12px;margin-bottom:18px}
 .desk-links strong,.desk-layout .panel-heading>b {font-variant-numeric:tabular-nums}
 .purchase-queue {margin:0;padding:0;list-style:none}
 .purchase-queue li+li {border-top:1px solid var(--line)}
@@ -544,7 +544,7 @@ td,td small,.title-link,.member-row,.supplier p,.integration-banner p {overflow-
 
 /* Dashboard de Compras: métricas, filas por etapa, prazos e automação (dados que o perfil já recebe). */
 .purchase-dashboard {display:grid;gap:20px}
-.dash-metrics {margin-bottom:0}
+.purchase-dashboard .dash-metrics {margin-bottom:0}
 .dash-metrics .metric {display:flex;flex-direction:column;min-width:0}
 .dash-metrics .metric-top {display:flex;align-items:center;justify-content:space-between;gap:10px}
 .dash-metrics .metric-icon {display:grid;place-items:center;flex-shrink:0}
@@ -582,7 +582,7 @@ button.dash-bar:focus-visible,.dash-list button:focus-visible {outline:3px solid
 .dash-jobs {width:100%;border-collapse:collapse}
 .dash-jobs th,.dash-jobs td {padding:10px var(--ui-space);text-align:left;border-bottom:1px solid var(--line)}
 .dash-jobs td {font-variant-numeric:tabular-nums}
-.dash-jobs tbody th {font-weight:650}
+.dash-jobs tbody th {background:transparent;color:var(--ink);font-size:.9rem;font-weight:650;letter-spacing:normal;text-transform:none}
 .dash-jobs tbody th small {display:block;color:var(--muted);font-weight:400}
 .dash-shortcuts {display:flex;flex-wrap:wrap;gap:10px;padding:16px var(--ui-space)}
 .dash-shortcuts .button {display:inline-flex;align-items:center;gap:8px}
