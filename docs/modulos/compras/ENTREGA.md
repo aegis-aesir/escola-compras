@@ -1,5 +1,7 @@
 # Mesa de compras na aba Solicitação e Dashboard de Compras — 05/12/2026
 
+> **Atualização 05/12/2026 — Financeiro com Dashboard (decisão do Victor).** Financeiro e Diretoria Geral têm Dashboard e Resumo Mensal. A DG segue igual (Dashboard, Aprovação Diretoria, Resumo Mensal). O Financeiro passa a ter **Dashboard** como primeiro item (Dashboard, Solicitação, Execução, Resumo Mensal) e abre nele. Para o Financeiro o Dashboard é só de acompanhamento: indicadores **Em acompanhamento**, **Em execução**, **Recebidas** e **Necessidade aprovada no mês**; barras só das etapas posteriores à aprovação da DG (Cotação, Execução, Recebidas); sem pesquisa automática, pesquisas/cotações automáticas, ponte, envio, atividade recente (nomes de usuários), Nova solicitação ou Agente WhatsApp; atalhos só para Solicitação, Execução e Resumo Mensal. Usa apenas os dados que a API já entrega ao perfil (pedidos com `generalApproval`), sem endpoint novo. O resumo de quatro indicadores no topo da Solicitação do Financeiro foi **retirado**: repetia os números do Dashboard; a Solicitação fica como lista. O Setor mantém o resumo (não tem Dashboard). Testes atualizados: `process-navigation-test`, `finance-profile-test`, `purchase-dashboard-test` (Financeiro sem telas operacionais e barras somando só pedidos aprovados). Capturas `10-financeiro-dashboard.png` e `07-financeiro-solicitacao.png` refeitas.
+
 Branch `codex/mesa-dashboard` (worktree `/srv/ia/projetos/ceea-manager/mesa-dashboard`), base `main` `04dd063`. Sem migração, sem endpoint novo, sem mudança na API, nas permissões ou na navegação dos perfis. Não mesclado na main e não publicado.
 
 ## O que mudou
@@ -7,7 +9,7 @@ Branch `codex/mesa-dashboard` (worktree `/srv/ia/projetos/ceea-manager/mesa-dash
 - **Aba Solicitação (Master e Diretoria Administrativa)** recebe todo o conteúdo da antiga "Mesa de compras" (que era a tela do menu Dashboard): **Precisa da sua ação**, **Em acompanhamento**, **Ver todas**, **Aguardando decisão da DG (n)**, **Agente WhatsApp** e **Atividade recente**. A lista anterior da aba (pendências, adiadas e rejeitadas) continua disponível no novo filtro **Mostrar → Pendências, adiadas e rejeitadas**; sem filtro, os rejeitados aparecem em **Não aprovadas**. Busca e filtro de status valem para tudo. O nome da aba continua "Solicitação". Regras em `app/request-desk.ts`.
 - **Dashboard** (`app/purchase-dashboard.ts` + `app/purchase-dashboard-panel.tsx`): métricas (precisa da sua ação, em andamento, aguardando a DG, prazos em até 7 dias), solicitações por etapa (mesma regra das abas, com atalho para cada fila), com quem está (ADM, DG, setores, pesquisa automática), paradas há mais tempo, prazos vencendo (prazo da etapa e data necessária; vencidos e próximos 7 dias), valores do mês (estimado, necessidade aprovada pela DG e realizado, competência em America/Manaus, mesma base do Resumo Mensal), pesquisas e cotações automáticas (em andamento, conferir, com falha, últimas falhas, contato da ponte e chave de envio; só Master/ADM), atalhos e atividade recente.
 - **Diretoria Geral**: não tem a aba Solicitação (regra atual mantida). Por isso as listas da Mesa dela (Precisa da sua ação = fila da DG; Em acompanhamento) continuam no Dashboard, abaixo dos indicadores.
-- **Setor e Financeiro**: não têm Dashboard no menu (regra atual mantida). Ganharam quatro indicadores no topo da Solicitação, calculados só sobre o que já recebem (Setor sem valores; Financeiro só pedidos com aprovação da DG).
+- **Setor**: não tem Dashboard no menu. Ganhou quatro indicadores no topo da Solicitação, calculados só sobre o que já recebe (sem valores). **Financeiro**: ver atualização de 05/12/2026 acima (Dashboard no menu).
 - Menu: "Todas as solicitações" fica destacada sob Solicitação para Master/ADM e sob Dashboard para a DG.
 
 ## Comparação Mesa × Solicitação (antes)
@@ -36,7 +38,7 @@ Homologação isolada, análoga à da porta 5185 (mesmo servidor de perfis fict�
 
 ## O que falta / decisões
 
-- Victor: conferir na prévia e decidir se Setor e Financeiro devem ganhar o Dashboard completo no menu (hoje só o resumo na Solicitação, para não mudar a navegação dos perfis).
+- Victor decidiu em 05/12/2026: Financeiro com Dashboard; Setor continua só com o resumo na Solicitação.
 - Coordenador: integrar na main, versão visível e publicação.
 
 ---

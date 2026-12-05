@@ -70,7 +70,10 @@ export function buildDashboard(input:{requests:Purchase[];me:Me;integrations?:In
   for(const r of live){const owner=requestWork(r).owner;if(owner!=='closed')waiting[owner==='adm'?'adm':owner==='dg'?'dg':owner]++;}
   const counts=new Map<LaneKey,number>();
   for(const r of active){const lane=laneOf(r);if(lane)counts.set(lane,(counts.get(lane)||0)+1);}
-  const lanes=(Object.keys(laneLabels) as LaneKey[]).map(key=>({key,label:laneLabels[key],count:counts.get(key)||0,view:laneView(key,input.me.role)}));
+  // Financeiro só recebe pedidos com aprovação da DG: as etapas anteriores ficam fora das barras.
+  const financeLanes:LaneKey[]=['quotes','execution','received'];
+  const lanes=(Object.keys(laneLabels) as LaneKey[]).map(key=>({key,label:laneLabels[key],count:counts.get(key)||0,view:laneView(key,input.me.role)}))
+    .filter(lane=>input.me.role!=='financeiro'||financeLanes.includes(lane.key)||lane.count>0);
   const stalled=[...live].sort((a,b)=>a.updatedAt.localeCompare(b.updatedAt)||a.id.localeCompare(b.id)).slice(0,5)
     .map(request=>({request,work:requestWork(request),days:Math.max(0,dayNumber(today)-dayNumber(manausDay(new Date(request.updatedAt))))}));
   const deadlines:DeadlineEntry[]=[];

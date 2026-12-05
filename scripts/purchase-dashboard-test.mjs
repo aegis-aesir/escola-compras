@@ -78,6 +78,12 @@ assert.equal(fin.integrations,undefined);
 assert.deepEqual(fin.money.estimated,{total:370,known:3,missing:0});
 for(const lane of fin.lanes)assert.ok([undefined,'requests','execution'].includes(lane.view),'Financeiro só navega para suas abas');
 assert.ok(fin.stalled.every(s=>s.request.generalApproval)&&fin.deadlines.every(d=>d.request.generalApproval));
+// Financeiro tem Dashboard (05/12/2026): as barras mostram só etapas posteriores à aprovação da DG.
+for(const lane of fin.lanes)assert.ok(['quotes','execution','received'].includes(lane.key)||lane.count>0,'sem etapas anteriores à DG vazias');
+assert.ok(!fin.lanes.some(l=>['analysis','estimates','general_approval'].includes(l.key)),'nenhum pedido sem aprovação aparece nas etapas anteriores');
+assert.equal(fin.lanes.reduce((a,l)=>a+l.count,0),fin.total,'as barras contam somente os pedidos aprovados recebidos pelo perfil');
+assert.ok(nav.allowedViewsForRole('financeiro').includes('overview')&&nav.primaryNavigationForRole('financeiro')[0].id==='overview','Dashboard é o primeiro item do Financeiro');
+for(const view of ['whatsapp','quotes','suppliers','settings','analysis','estimates','general_approval','all_requests'])assert.ok(!nav.allowedViewsForRole('financeiro').includes(view),'Financeiro sem tela operacional '+view);
 
 // Setor: só os próprios pedidos e nenhum valor.
 const setor=dash.buildDashboard({requests,me:me('solicitante'),integrations,now});

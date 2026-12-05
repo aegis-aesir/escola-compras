@@ -9,7 +9,7 @@ const {transition}=await import('../outputs/finance-profile/app/workflow.mjs');
 const auth=await import('../outputs/finance-profile/lib/local-auth.mjs');
 const {filesEndpoint}=await import('../outputs/finance-profile/lib/budget-files.mjs');
 const {budgetRecordsAction}=await import('../outputs/finance-profile/lib/budget-records.mjs');
-assert.deepEqual(access.visibleViews('financeiro'),['budget','requests','execution']);
+assert.deepEqual(access.visibleViews('financeiro'),['overview','budget','requests','execution']);
 assert.equal(access.roleLabels.financeiro,'Financeiro');assert.equal(access.canCreateRequest('financeiro'),false);
 const me={id:'user:financeiro.teste',role:'financeiro',name:'TESTE Financeiro'},now='2026-11-11T15:00:00.000Z';
 const purchases=['admin_review','general_review','rejected','quoting','execution','received'].map((status,i)=>({id:'r'+i,authorId:'outra.pessoa',status,items:[],quotes:[],management:{contractedAmount:50,realizedAmount:45},...(i>=3?{generalApproval:{actor:'Diretora Geral TESTE',at:now,reason:'Necessidade aprovada para teste'}}:{})}));

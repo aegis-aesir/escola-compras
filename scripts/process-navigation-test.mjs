@@ -29,13 +29,14 @@ assert.deepEqual(navigation.primaryNavigationForRole('geral').map(({id,label})=>
   ['overview','Dashboard'],['general_approval','Aprovação Diretoria'],['budget','Resumo Mensal'],
 ]);
 assert.deepEqual(navigation.primaryNavigationForRole('financeiro').map(({id,label})=>[id,label]),[
-  ['requests','Solicitação'],['execution','Execução'],['budget','Resumo Mensal'],
+  ['overview','Dashboard'],['requests','Solicitação'],['execution','Execução'],['budget','Resumo Mensal'],
 ]);
 
 const adminAllowed=navigation.allowedViewsForRole('admin');
 for(const auxiliary of ['suppliers','whatsapp','archives','drafts','settings'])assert.ok(adminAllowed.includes(auxiliary),`Master mantém acesso auxiliar a ${auxiliary}`);
 assert.ok(!navigation.primaryNavigationForRole('admin').some(({id})=>['suppliers','whatsapp','archives','drafts','settings'].includes(id)),'funções auxiliares não são etapas principais');
-assert.deepEqual(navigation.allowedViewsForRole('financeiro'),['budget','requests','execution'],'a fachada de permissões do Financeiro permanece compatível');
+assert.deepEqual(navigation.allowedViewsForRole('financeiro'),['overview','budget','requests','execution'],'Financeiro recebe o Dashboard de acompanhamento (decisão de 05/12/2026), sem telas operacionais');
+for(const view of ['analysis','estimates','general_approval','quotes','suppliers','whatsapp','settings','archives','drafts','all_requests'])assert.ok(!navigation.allowedViewsForRole('financeiro').includes(view),`Financeiro não recebe ${view}`);
 assert.deepEqual(navigation.allowedViewsForRole('geral'),['overview','general_approval','budget','all_requests'],'a Diretoria Geral acompanha o processo sem receber telas operacionais');
 
 const administrativeStatusView={

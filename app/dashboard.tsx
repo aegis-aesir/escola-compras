@@ -58,7 +58,7 @@ export default function Dashboard(){
   setSelected(item.requestId);
  }
  async function refresh(){await loadDashboard()}
- async function loadDashboard(){const r=await fetch('/api/data',{cache:'no-store'});const d=await r.json() as Snapshot & {error?:string};if(r.status===401){window.location.assign('/login');return}if(!r.ok)throw new Error(d.error);setView(current=>visibleViews(d.me.role).includes(current)?current:d.me.role==='financeiro'?'requests':visibleViews(d.me.role)[0] as DashboardView);setData(d);return d}
+ async function loadDashboard(){const r=await fetch('/api/data',{cache:'no-store'});const d=await r.json() as Snapshot & {error?:string};if(r.status===401){window.location.assign('/login');return}if(!r.ok)throw new Error(d.error);setView(current=>visibleViews(d.me.role).includes(current)?current:visibleViews(d.me.role)[0] as DashboardView);setData(d);return d}
  useEffect(()=>{refresh().catch(e=>setError(e.message))},[]);
  async function save(payload:unknown){setBusy(true);setError('');setNotice('');try{const r=await fetch('/api/data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const d=await r.json() as {error?:string;id?:string};if(!r.ok)throw new Error(d.error);await refresh();if((payload as {action?:string}).action==='request'&&d.id)setSelected(d.id);setNotice('Alterações salvas.');return true}catch(e){setError(e instanceof Error?e.message:'Não foi possível salvar.');return false}finally{setBusy(false)}}
  const request=data?.requests.find(r=>r.id===selected);
@@ -135,7 +135,7 @@ export default function Dashboard(){
    <section className="panel"><div className="panel-heading"><h2>Em acompanhamento</h2><b>{following.length}</b></div>{table(following,'Nenhum pedido em acompanhamento.')}</section>
    </div>}
  </PurchaseDashboardPanel>}
- {view==='requests'&&['solicitante','financeiro'].includes(data.me.role)&&<PurchaseDashboardPanel compact data={data} onNavigate={navigate} onOpenRequest={(r,trigger)=>selectRow(r,trigger)}/>}
+ {view==='requests'&&data.me.role==='solicitante'&&<PurchaseDashboardPanel compact data={data} onNavigate={navigate} onOpenRequest={(r,trigger)=>selectRow(r,trigger)}/>}
  {unifiedDesk&&<div className="desk-links"><button className="button primary" onClick={()=>navigate('all_requests')}>Ver todas <ArrowRight size={16}/></button>
    <button className="button secondary" onClick={()=>navigate('general_approval')}>Aguardando decisão da DG <strong>{generalApprovals.length}</strong></button></div>}
  {['all_requests','requests','analysis','estimates','general_approval','quotes','execution'].includes(view)&&<section className="panel"><div className="filters"><div className="search"><Search size={17}/><input type="search" aria-label="Buscar solicitações" placeholder="Buscar por pedido, setor ou código…" value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==='Escape')setSearch('')}}/>{search&&<button type="button" className="icon-button" aria-label="Limpar busca" onClick={e=>{setSearch('');e.currentTarget.parentElement?.querySelector('input')?.focus()}}><X size={16}/></button>}</div>

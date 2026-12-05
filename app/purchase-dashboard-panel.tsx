@@ -22,12 +22,13 @@ function cards(model:DashboardModel,role:Snapshot['me']['role']):Card[]{
   const pick=(...views:ProcessView[])=>views.find(v=>allowed.includes(v));
   const deadlines={label:'Prazos em até 7 dias',value:model.deadlines.length,note:model.deadlines.some(d=>d.days<0)?plural(model.deadlines.filter(d=>d.days<0).length,'vencido','vencidos'):'Nenhum vencido',icon:CalendarClock,tone:model.deadlines.some(d=>d.days<0)?'rejected':'amber'};
   if(role==='financeiro'){
-    const execution=model.lanes.find(l=>l.key==='execution');
+    // Perfil só de acompanhamento: nada de "Precisa da sua ação"; números reais dos pedidos aprovados pela DG.
+    const lane=(key:string)=>model.lanes.find(l=>l.key===key)?.count||0;
     return [
-      {label:'Aprovadas em andamento',value:model.live,note:'Com aprovação da Diretoria Geral',icon:ClipboardList,tone:'blue',view:'requests'},
-      {label:'Em execução',value:execution?.count||0,note:'Compras sendo realizadas',icon:PackageCheck,tone:'green',view:'execution'},
+      {label:'Em acompanhamento',value:model.live,note:'Aprovadas pela DG, até o recebimento',icon:ClipboardList,tone:'blue',view:'requests'},
+      {label:'Em execução',value:lane('execution'),note:'Compras sendo realizadas',icon:PackageCheck,tone:'green',view:'execution'},
+      {label:'Recebidas',value:lane('received'),note:'Compras concluídas e recebidas',icon:CircleCheck,tone:'amber',view:'execution'},
       {label:'Necessidade aprovada no mês',value:model.money?amount(model.money.approved):'—',note:'Estimativa · competência '+monthLabel(model.month),icon:Wallet,tone:'violet',view:'budget'},
-      deadlines,
     ];
   }
   return [
@@ -48,6 +49,7 @@ export default function PurchaseDashboardPanel({data,onNavigate,onOpenRequest,on
   const role=data.me.role;
   const model=buildDashboard({requests:data.requests,me:data.me,integrations:data.integrations});
   const allowed=allowedViewsForRole(role);
+  const finance=role==='financeiro';
   const metrics=<div className="metrics dash-metrics">{cards(model,role).map(card=><Metric key={card.label} card={card} onNavigate={onNavigate}/>)}</div>;
   if(compact)return metrics;
   const maxLane=Math.max(1,...model.lanes.map(l=>l.count));
@@ -62,7 +64,7 @@ export default function PurchaseDashboardPanel({data,onNavigate,onOpenRequest,on
           return <li key={lane.key}>{lane.view&&lane.count?<button type="button" className="dash-bar" title={`${lane.label}: ${lane.count}`} onClick={()=>onNavigate(lane.view!)}>{bar}</button>:<div className="dash-bar" title={`${lane.label}: ${lane.count}`}>{bar}</div>}</li>})}</ul>
       </section>
       <section className="panel" aria-labelledby="dash-owner"><div className="panel-heading"><h2 id="dash-owner">Com quem está</h2><small className="muted">Pedidos em andamento</small></div>
-        <dl className="dash-owners">{([['Diretoria Administrativa',model.waiting.adm,'Conferir, estimar, cotar e executar'],['Diretoria Geral',model.waiting.dg,'Decidir a necessidade'],['Setores',model.waiting.sector,'Complementar ou revisar adiados'],['Pesquisa automática',model.waiting.automatic,'Estimativa em andamento']] as const).map(([label,count,note])=><div key={label}><dt>{label}<small>{note}</small></dt><dd>{count}</dd></div>)}</dl>
+        <dl className="dash-owners">{([['Diretoria Administrativa',model.waiting.adm,'Conferir, estimar, cotar e executar'],['Diretoria Geral',model.waiting.dg,'Decidir a necessidade'],['Setores',model.waiting.sector,'Complementar ou revisar adiados'],['Pesquisa automática',model.waiting.automatic,'Estimativa em andamento']] as const).filter(([label])=>!finance||label!=='Pesquisa automática').map(([label,count,note])=><div key={label}><dt>{label}<small>{note}</small></dt><dd>{count}</dd></div>)}</dl>
       </section>
       <section className="panel" aria-labelledby="dash-stalled"><div className="panel-heading"><h2 id="dash-stalled">Paradas há mais tempo</h2><small className="muted">Sem atualização</small></div>
         {model.stalled.length?<ul className="dash-list">{model.stalled.map(({request,work,days})=><li key={request.id}>{requestButton(request,work.action,<b className={days>=7?'danger':undefined}>{days===0?'Hoje':plural(days,'dia','dias')}</b>)}</li>)}</ul>:<p className="padded muted">Nenhuma solicitação em andamento.</p>}
@@ -89,6 +91,6 @@ export default function PurchaseDashboardPanel({data,onNavigate,onOpenRequest,on
       </section>}
     </div>
     {children}
-    {!!data.activity.length&&<details className="budget-details"><summary>Atividade recente</summary>{data.activity.slice(0,6).map(a=><p key={a.id}>{a.action}<small> · {a.actor} · {day(a.at)}</small></p>)}</details>}
+    {!finance&&!!data.activity.length&&<details className="budget-details"><summary>Atividade recente</summary>{data.activity.slice(0,6).map(a=><p key={a.id}>{a.action}<small> · {a.actor} · {day(a.at)}</small></p>)}</details>}
   </div>;
 }

@@ -26,7 +26,9 @@ export function primaryNavigationForRole(role:Member['role']):PrimaryNavigationI
     {id:'general_approval',label:'Aprovação Diretoria'},
     {id:'budget',label:'Resumo Mensal'},
   ];
+  // Financeiro com Dashboard (decisão do Victor, 05/12/2026): só acompanhamento, sem ações.
   if(role==='financeiro')return [
+    {id:'overview',label:'Dashboard'},
     {id:'requests',label:'Solicitação'},
     {id:'execution',label:'Execução'},
     {id:'budget',label:'Resumo Mensal'},
@@ -37,7 +39,7 @@ export function primaryNavigationForRole(role:Member['role']):PrimaryNavigationI
 export function allowedViewsForRole(role:Member['role']):ProcessView[]{
   if(role==='geral')return ['overview','general_approval','budget','all_requests'];
   if(role==='solicitante')return ['requests'];
-  if(role==='financeiro')return ['budget','requests','execution'];
+  if(role==='financeiro')return ['overview','budget','requests','execution'];
   if(role==='admin')return ['overview','all_requests','budget','requests','analysis','estimates','general_approval','quotes','execution','suppliers','whatsapp','archives','drafts','settings'];
   return ['overview','all_requests','budget','requests','analysis','estimates','general_approval','quotes','execution','suppliers','whatsapp'];
 }
