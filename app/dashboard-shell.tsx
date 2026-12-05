@@ -30,7 +30,7 @@ export default function DashboardShell({view,allowedViews,role,userName,roleLabe
   const allowed=useMemo(()=>new Set(allowedViews),[allowedViews]);
   const visibleNavigation=primaryNavigationForRole(role).filter(item=>allowed.has(item.id));
   const activeLabel=processViewLabel(view,role);
-  const activePrimary=primaryParentView(view);
+  const activePrimary=primaryParentView(view,role);
   const firstName=userName.trim().split(/\s+/)[0]||'usuário';
 
   useEffect(()=>{let active=true;queueMicrotask(()=>{if(active)setSidebar(readSidebarPreference(window.localStorage))});return()=>{active=false}},[]);

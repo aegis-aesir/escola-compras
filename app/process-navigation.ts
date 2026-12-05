@@ -47,9 +47,10 @@ export function processViewLabel(view:ProcessView,role:Member['role']):string{
   return labels[view];
 }
 
-export function primaryParentView(view:ProcessView):ProcessView{
+export function primaryParentView(view:ProcessView,role?:Member['role']):ProcessView{
   if(view==='suppliers'||view==='whatsapp')return 'quotes';
-  if(view==='all_requests')return 'overview';
+  // "Ver todas" fica na aba Solicitação para Master/ADM (antiga Mesa); a DG a abre pelo Dashboard.
+  if(view==='all_requests')return role==='admin'||role==='administrativo'?'requests':'overview';
   if(view==='archives'||view==='drafts')return 'requests';
   return view;
 }
