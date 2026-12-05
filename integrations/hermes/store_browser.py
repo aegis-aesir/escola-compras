@@ -3,7 +3,14 @@ import hashlib
 import json
 from urllib.parse import urlsplit
 
-from store_popups import dismiss_before_read
+try:
+    from store_popups import COCIL_OVERLAYS, dismiss_before_read
+except ModuleNotFoundError:
+    # The service runs `python -I` and loads this file with runpy: the folder is not on sys.path.
+    from pathlib import Path as _Path
+    from runpy import run_path as _run_path
+    _popups = _run_path(str(_Path(__file__).with_name("store_popups.py")))
+    COCIL_OVERLAYS, dismiss_before_read = _popups["COCIL_OVERLAYS"], _popups["dismiss_before_read"]
 
 
 def read_public_offer(url, browse):
