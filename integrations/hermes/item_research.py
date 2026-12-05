@@ -286,9 +286,12 @@ def research_pass(data, decide, search, extract, analyze, browser_search=None, c
             minimum = criteria.get("minimumRequirements") or ""
             vocabulary = criteria_vocabulary(name, brand, minimum)
             variants = query_variants(name, brand, minimum)
-            tried, result = [], None
+            tried, result, outages = [], None, [0]
             def attempt(query, step, explore=False):
                 nonlocal result
+                # Two consecutive outages mean the store is unreachable: reformulating will not help.
+                if outages[0] >= 2:
+                    return None
                 # One slot is reserved for the category/filter exploration.
                 if len(tried) >= MAX_QUERIES_PER_STORE - (0 if explore else 1) or (not explore and query.casefold() in tried):
                     return None
@@ -300,8 +303,10 @@ def research_pass(data, decide, search, extract, analyze, browser_search=None, c
                 try:
                     group = catalog_search(domain, query, explore=explore)
                 except Exception as exc:
+                    outages[0] += 1
                     observe("search","timeout" if isinstance(exc,TimeoutError) else "unavailable",store,query=shown,step=step)
                     return None
+                outages[0] = 0
                 result = group if result is None or group else result
                 observe("search","found" if group else "empty" if getattr(group,"confirmed_empty",False) else "unconfirmed",
                         store,query=shown,step=step)

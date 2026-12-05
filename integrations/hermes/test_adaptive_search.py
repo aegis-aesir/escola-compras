@@ -133,6 +133,17 @@ class AdaptiveSearchTest(unittest.TestCase):
         self.assertEqual(result["offers"], [])
         self.assertNotIn("retryableFailure", result)
 
+    def test_unreachable_store_stops_after_two_outages(self):
+        calls = []
+        def down(domain, query, explore=False):
+            calls.append(query)
+            raise OSError("navegador indisponível")
+        data = job("tinta glasu semibrilho branco neve 18L", "tinta glasu semibrilho branco neve 18 L", ["cocil.com.br"])
+        result = research(data, decide_factory("outros", ["glasu semibrilho branco neve"]), None,
+                          lambda u: {}, lambda a: {}, catalog_search=down)
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(result["retryableFailure"])
+
 
 if __name__ == "__main__":
     unittest.main()
