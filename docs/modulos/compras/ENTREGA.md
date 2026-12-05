@@ -1,3 +1,52 @@
+# Pesquisa adaptativa por item (Hermes) — 05/12/2026
+
+Branch **codex/pesquisa-adaptativa**, base `main` 04dd063. Commits: a9f4f1a, bfa8ed3, b908edc, 2dde40c. **Não publicado e não instalado no CT 104.** Sem migração D1.
+
+**Causa do erro:** a consulta enviada ao catálogo juntava a descrição e os mínimos. Na Cocil (consulta pública feita em 04/12/2026):
+- "tinta glasu semibrilho branco neve 18 L", com espaço, volta sem resultado;
+- a consulta com termos repetidos também volta sem resultado;
+- "glasu semibrilho branco neve" lista as latas de 18 L e de 3,6 L.
+
+**O que mudou no Hermes** (`integrations/hermes`):
+- Cada loja recebe até 5 consultas, nesta ordem:
+  - variantes montadas automaticamente: critérios sem repetição, nome com a medida colada e nome sem a medida;
+  - até duas reformulações do gpt-6.2-sol, só com palavras dos critérios;
+  - uma navegação por categoria ou filtro.
+- Limite de tempo. Depois de duas indisponibilidades seguidas da loja, a pesquisa desiste.
+- Nada foi escrito para um produto ou SKU específico.
+- Volume citado em um requisito precisa estar na mesma oferta e no título. Uma página de 3,6 L que cita 18 L nos produtos relacionados é recusada. O volume da embalagem não se confunde com a quantidade pedida.
+- `store_popups` agora carrega no modo isolado do serviço (`python -I` com runpy). O código da homologação derrubava a pesquisa nesse modo.
+- `analysisInstructions.txt` passa a ser versionado.
+
+**Ponte** (`hermes-research.mjs`):
+- Repassa a consulta e a etapa (inicial, reformulada ou categoria) só quando o Site anunciou `researchTrace:'query-v1'`. Um Site antigo recusaria esses campos.
+- Da consulta, mantém só as palavras dos critérios.
+
+**Site:**
+- `claimJob` anuncia `query-v1`.
+- O esquema de eventos aceita `query` (só letras, números e espaços) e `step`.
+- `completeJob` descarta a consulta se houver palavra fora dos critérios.
+- O painel recolhido mostra a etapa e a consulta, só para Master e ADM.
+
+**Testes:**
+- Python, 25 testes (`test_adaptive_search.py` e `test_service_loading.py` são novos).
+- Ponte, 33 testes.
+- Site: `research-events-test`, `estimate-redesign-test`, `workflow-test`, `request-work-test`, `tsc` e build.
+- `estimate-store-freight-test` já falhava na `main` (texto da interface antiga) e não tem relação com esta mudança.
+
+**Antes e depois** (catálogo simulado igual ao da Cocil):
+- Antes (código do CT 104): uma consulta, nenhuma oferta.
+- Depois: a segunda consulta acha a lata de 18 L (R$ 389,90), e a de 3,6 L é recusada.
+
+**Verificação real no CT 104** (pasta temporária, `/opt/ceea-hermes` intocado):
+- O navegador de pesquisa do Hermes fica em 10.0.0.59, que estava inacessível ("No route to host").
+- A versão nova carregou, reformulou a consulta até "glasu semibrilho branco neve" e terminou como falha que pode ser repetida, com o diagnóstico de cada tentativa.
+- A validação real das ofertas na loja fica pendente até o navegador voltar.
+
+**Reversão:** a produção não mudou. Para instalar no futuro, fazer backup de `/opt/ceea-hermes` e da ponte. Para voltar, restaurar o backup.
+
+---
+
 # E1 ticket 08 — ICMS estimado pela diferença de alíquota — 28/11/2026
 
 Branch **codex/compras**, base **4ba2a04** (v2026.11.28.1). Premissa fiscal do usuário (27/11/2026): a escola paga o DIFAL nas compras de outro estado. **Sem migração D1**: tabela e chave no JSON dos ajustes da escola (`icmsTables`, `icmsEnabled`, histórico em `estimateSettingsHistory`) e o ICMS em `estimate.lines` (`kind:'icms'`; campos `originState`, `originStateVerified`, `originStateSource`, `icmsException`, `icmsInternalRate`, `icmsInterstateRate`, `icmsRate`, `icmsBasis`, `icmsTableFrom`; `EstimateEdit.kind:'icms'` e `action:'icms_table'`). **Ponte não muda** (nenhum arquivo do CT 105).
