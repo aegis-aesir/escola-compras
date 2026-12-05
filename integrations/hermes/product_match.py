@@ -1,5 +1,6 @@
 """Contrato de comparação usado pelo adaptador institucional Hermes."""
 import re
+from decimal import Decimal
 
 
 def requirements(data):
@@ -41,7 +42,7 @@ Não confunda aparelho com refil/acessório/peça, serviço com material, aplica
 Para cada chave, examine TODOS os requisitos contidos nela, inclusive medidas, material, capacidade e modelo.
 Com equivalentes autorizados, termos para busca e descrição original contextualizam o produto; não acrescente exigências às chaves de matchRequirements. Marca de referência pode variar
 quando equivalente autorizado. Quantidade do pedido não significa tamanho obrigatório da embalagem.
-Se o produto estiver errado ou contradisser um requisito, devolva needs_review sem preço.
+Se o produto contradisser um requisito, devolva needs_review sem preço, itemMatches:false e contradictionQuote com o trecho literal do anúncio que comprova a divergência. Omita contradictionQuote quando apenas faltar comprovação.
 Se a oferta principal for do tipo pedido e faltar apenas evidência de um requisito, devolva needs_review.
 Nesse caso, quando houver preço total à vista para a oferta identificada, inclua reviewCandidate:true,
 sourceUrl, productQuote (trecho literal identificando o produto), priceAmount, priceQuote (trecho literal com R$ e
@@ -52,6 +53,16 @@ de matchRequirements. Cada valor é uma lista de trechos literais da MESMA ofert
 Não use produtos relacionados, termos de navegação ou avaliações de outra variante como prova. Explique a equivalência
 em reason. Sem autorização de similares só aceite same. to_check só serve para incerteza comercial após provar o produto.
 """
+
+
+# Only a standalone minimum denotes an exact volume. Ranges and expressions such
+# as "pelo menos 10 L" continue through the normal semantic validation.
+VOLUME = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*(ml|mililitros?|l|litros?)\b", re.I)
+
+
+def volume_ml(match):
+    value = Decimal(match[1].replace(",", "."))
+    return value if match[2].lower().startswith("m") else value * 1000
 
 
 def validate_match(data, answer):
@@ -72,6 +83,13 @@ def validate_match(data, answer):
         if not isinstance(quotes, list) or not quotes or not all(
                 isinstance(q, str) and 3 <= len(normalize(q)) <= 2000 and normalize(q) in text for q in quotes):
             return {"status": "needs_review", "reason": "A página não comprova o requisito: " + checks[key][:300]}
+        target = VOLUME.fullmatch(checks[key].strip()) if key.startswith("minimum") else None
+        if target:
+            requested = volume_ml(target)
+            title_volumes = {volume_ml(m) for m in VOLUME.finditer(page.get("title") or "")}
+            proven = {volume_ml(m) for quote in quotes for m in VOLUME.finditer(quote)}
+            if proven != {requested} or (title_volumes and requested not in title_volumes):
+                return {"status": "needs_review", "reason": "Volume da oferta principal sem comprovação para " + checks[key]}
     return answer
 
 

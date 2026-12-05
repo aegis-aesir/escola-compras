@@ -18,7 +18,7 @@ match = run_path(str(Path(__file__).with_name("product_match.py")))
 
 def decide(prompt, payload):
     from agent.auxiliary_client import call_llm
-    model = "gpt-6.2-astra"
+    model = "gpt-6.2-sol"
     route = {}
     completion = call_llm(
         provider="openai-codex", model=model, tools=[], timeout=120, route_info=route,

@@ -92,9 +92,24 @@ function validOffer(page, candidate) {
   return candidate ? a.status === 'needs_review' && a.reviewCandidate === true : ['verified', 'to_check'].includes(a.status);
 }
 
+// Do not pass through exception messages, article text, URLs, or other provider fields.
+function traceEvents(events, sites) {
+  if (!Array.isArray(events)) return [];
+  const stages = new Set(['execution','search','open','validation','price','freight']);
+  const codes = new Set(['started','found','empty','unavailable','blocked','timeout','incompatible','unconfirmed','not_shown','verified','failed','completed']);
+  return events.slice(0,200).flatMap(event => {
+    if (!event || !stages.has(event.stage) || !codes.has(event.code) ||
+        !['exact','similar'].includes(event.round) || typeof event.at!=='string' ||
+        !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(event.at) ||
+        !Number.isFinite(Date.parse(event.at)) || (event.store!==undefined && !sites.includes(event.store))) return [];
+    return [{stage:event.stage,code:event.code,round:event.round,at:event.at,...(event.store?{store:event.store}:{})}];
+  });
+}
+
 export async function transportEstimate(config, job, run) {
   const key = {
     requestId: job.requestId, jobId: job.id, itemIndex: job.itemIndex ?? 0,
+    ...(job.researchAttempt ? {attempt:job.researchAttempt} : {}),
     revision: job.researchCriteria?.revision ?? job.estimateRevision ?? job.id,
   };
   const response = await run(config, { op: 'estimate_item', key, ...productContext(job), sectorSources: job.sectorSources, freightSimulation: job.freightSimulation });
@@ -103,13 +118,19 @@ export async function transportEstimate(config, job, run) {
       typeof response.analysisReason !== 'string' || !response.analysisReason.trim() || response.analysisReason.length > 800) {
     throw new Error('Resposta Hermes incompatível.');
   }
+  const researchEvents=traceEvents(response.researchEvents,job.researchCriteria?.authorizedSites??[]);
+  if(response.retryableFailure===true){
+    if(response.offers.length || response.candidates.length)throw new Error('Resposta Hermes incompatível.');
+    return {jobId:job.id,leaseToken:job.leaseToken,outcome:'error',researchEvents,
+      analysisReason:'A pesquisa não pôde ser concluída nesta execução.'};
+  }
   const pages = [...response.offers, ...response.candidates];
   if (pages.length > 5 || !response.offers.every(p => validOffer(p, false)) ||
       !response.candidates.every(p => validOffer(p, true)) || new Set(pages.map(p => p.url)).size !== pages.length) {
     throw new Error('Oferta Hermes inválida.');
   }
   return {
-    jobId: job.id, leaseToken: job.leaseToken, outcome: 'success',
+    jobId: job.id, leaseToken: job.leaseToken, outcome: 'success', researchEvents,
     offers: response.offers, candidates: response.candidates, analysisReason: response.analysisReason,
     sources: pages.map(({url,title}) => ({url,title,description:''})),
   };
