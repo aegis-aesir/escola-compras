@@ -115,13 +115,21 @@ def execute(data, provider=None):
         if amazon["needs_browser"](url, content) or (not content and amazon["product_id"](url)):
             from tools.browser_use_cli import browser_exec
             return amazon["read_offer"](url, browser_exec)
-        if not rows or rows[0].get("error") or not content:
+        failed = not rows or rows[0].get("error") or not content
+        store = run_path(str(Path(__file__).with_name("store_browser.py")))
+        # Login sob demanda: desligado por padrão; só lojas cadastradas e só quando falta preço.
+        login = None
+        if os.environ.get("CEEA_LOGIN_SOB_DEMANDA") == "1" and store["_in_stores"](url, store["STORES"]) \
+                and not store["has_price"](content):
+            login = run_path(str(Path(__file__).with_name("store_login.py")))["make_login"](
+                os.environ.get("CEEA_LOGIN_CDP", "http://127.0.0.1:9322"))
+        if failed or login:
             from tools.browser_use_cli import browser_exec
-            store = run_path(str(Path(__file__).with_name("store_browser.py")))
-            page = store["read_public_offer"](url, browser_exec)
-            if page.get("text"):
+            page = store["read_public_offer"](url, browser_exec, login=login)
+            if page.get("text") or page.get("login"):
                 return page
-            raise RuntimeError("extração indisponível")
+            if failed:
+                raise RuntimeError("extração indisponível")
         text, marker, _ = rows[0]["content"].partition("\n\n[... middle omitted — see footer ...]")
         return {"title": rows[0].get("title",""), "text": text, "truncated": bool(marker)}
     raise ValueError("operação desconhecida")

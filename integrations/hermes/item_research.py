@@ -140,6 +140,8 @@ def research_pass(data, decide, search, extract, analyze, browser_search=None, c
             stage = "open"
             try:
                 page=extract(url)
+                if page.get("login"):
+                    observe("login",page["login"],store)
                 if not page.get("text"):
                     issue = page.get("diagnostic")
                     observe("price" if issue=="no_price" else "open",

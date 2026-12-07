@@ -1,6 +1,7 @@
 """Leitura de ofertas públicas quando o provedor de extração não consegue abrir a loja."""
 import hashlib
 import json
+import re
 from urllib.parse import urlsplit
 
 try:
@@ -13,10 +14,47 @@ except ModuleNotFoundError:
     COCIL_OVERLAYS, dismiss_before_read = _popups["COCIL_OVERLAYS"], _popups["dismiss_before_read"]
 
 
-def read_public_offer(url, browse):
+STORES = ("infostore.com.br","truedata.com.br","disbralam.com.br","tecmasternet.com","tecmasternet.com.br","lojasqueiroz.com.br", "cocil.com.br", "mercadolivre.com.br")
+PRICE = re.compile(r"R\$\s*\d")
+
+
+def has_price(text):
+    return bool(PRICE.search(text or ""))
+
+
+def read_public_offer(url, browse, stores=STORES, login=None):
+    """Lê a oferta; com `login` (store_login.StoreLogin), tenta o login sob demanda quando falta preço."""
+    page = _read(url, browse, stores)
+    if login is None or not _in_stores(url, stores) or has_price(page.get("text")):
+        return page
+    code = login(url)
+    messages = _login_module()["MESSAGES"]
+    if code in ("session_reused", "login_ok"):
+        page = _read(url, browse, stores)
+        return {**page, "login": code} if page.get("text") else \
+            {"diagnostic": "no_price", "browserIssue": "Preço não exibido após o login.", "login": code}
+    if code == "login_not_needed":
+        return {**page, "login": code} if page else page
+    code = code if code in messages else "login_failed"
+    return {"diagnostic": "blocked", "browserIssue": messages[code][:1].upper() + messages[code][1:] + ".", "login": code}
+
+
+def _login_module():
+    from pathlib import Path as _Path
+    from runpy import run_path as _run_path
+    return _run_path(str(_Path(__file__).with_name("store_login.py")))
+
+
+def _in_stores(url, stores):
     parsed = urlsplit(url)
     host = (parsed.hostname or "").lower()
-    stores = ("infostore.com.br","truedata.com.br","disbralam.com.br","tecmasternet.com","tecmasternet.com.br","lojasqueiroz.com.br", "cocil.com.br", "mercadolivre.com.br")
+    return (parsed.scheme == "https" and not parsed.username and not parsed.password and
+            any(host == store or host.endswith("." + store) for store in stores))
+
+
+def _read(url, browse, stores):
+    parsed = urlsplit(url)
+    host = (parsed.hostname or "").lower()
     if (parsed.scheme != "https" or parsed.username or parsed.password or
         not any(host == store or host.endswith("." + store) for store in stores)):
         return {}

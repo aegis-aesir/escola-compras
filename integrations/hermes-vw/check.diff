@@ -1,0 +1,107 @@
+--- check.original	2026-12-07 16:21:14.401942282 +0000
++++ check	2026-12-07 16:21:31.945828246 +0000
+@@ -7,20 +7,32 @@
+ import subprocess
+ import sys
+ import tempfile
++import urllib.parse
+ import uuid
+ 
++# Saídas específicas de --dominio, para o pesquisador distinguir "sem credencial" de falha.
++SEM_LOGIN_DOMINIO = 3
++LOGIN_DOMINIO_AMBIGUO = 4
++HOST = re.compile(r"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$")
++
+ parser = argparse.ArgumentParser()
+ selection = parser.add_mutually_exclusive_group()
+ selection.add_argument("--item", help="Nome exato ou UUID de um login na coleção Hermes")
+ selection.add_argument("--buscar", help="Procura por parte do nome e exibe somente nomes e UUIDs")
+-parser.add_argument("--campo", choices=["username", "password"])
++selection.add_argument("--dominio", help="Host da loja; casa a URI https de um login 'Loja · <domínio>' (exato ou subdomínio)")
++# login = usuário, NUL e senha numa única entrada padrão: uma sessão no cofre por login na loja.
++parser.add_argument("--campo", choices=["username", "password", "login"])
+ parser.add_argument("comando", nargs=argparse.REMAINDER)
+ args = parser.parse_args()
+ command = args.comando[1:] if args.comando[:1] == ["--"] else args.comando
+ if args.buscar is not None and not args.buscar.strip():
+     parser.error("Informe parte do nome para a busca")
+-if bool(args.campo) != bool(command) or (command and not args.item):
+-    parser.error("Para usar um campo, informe --item, --campo e o comando consumidor")
++if bool(args.campo) != bool(command) or (command and not (args.item or args.dominio)):
++    parser.error("Para usar um campo, informe --item ou --dominio, --campo e o comando consumidor")
++if args.dominio is not None:
++    args.dominio = args.dominio.strip().lower().rstrip(".")
++    if not HOST.match(args.dominio):
++        parser.error("Informe somente o host da loja em --dominio, sem esquema, porta ou caminho")
+ 
+ base = pathlib.Path("/opt/hermes-vw")
+ auth = pathlib.Path("/etc/vaultwarden-agents/hermes.json")
+@@ -97,18 +109,41 @@
+             ))
+             return candidates
+ 
++        def hosts_https(item):
++            hosts = set()
++            for entry in (item.get("login") or {}).get("uris") or []:
++                parsed = urllib.parse.urlsplit(str((entry or {}).get("uri") or "").strip())
++                if parsed.scheme == "https" and parsed.hostname and not parsed.username and not parsed.password:
++                    hosts.add(parsed.hostname.lower().rstrip("."))
++            return hosts
++
++        if args.dominio is not None:
++            # Somente logins da coleção Hermes nomeados "Loja · ..."; o host pedido é a loja ou um subdomínio dela.
++            items = [
++                item for item in result
++                if item.get("organizationId") and item.get("type") == 1 and not item.get("deletedDate")
++                and normalizar(item.get("name", "")).startswith("loja ·")
++                and any(args.dominio == host or args.dominio.endswith("." + host) for host in hosts_https(item))
++            ]
++            if not items:
++                print("Nenhum login de loja cadastrado para o domínio", file=sys.stderr)
++                sys.exit(SEM_LOGIN_DOMINIO)
++            if len(items) > 1:
++                print(f"Encontrados {len(items)} logins de loja para o domínio. Solicite o UUID.", file=sys.stderr)
++                sys.exit(LOGIN_DOMINIO_AMBIGUO)
++            matches = items
+         if args.buscar is not None:
+             candidates = buscar_por_nome(args.buscar)
+             print(json.dumps(candidates, ensure_ascii=False))
+             sys.exit(0 if candidates else 1)
+ 
+-        matches = [
++        matches = matches if args.dominio is not None else [
+             item for item in result
+             if not item.get("deletedDate") and item.get("organizationId")
+             and (item.get("id") == item_id if item_id
+                  else normalizar(item.get("name", "")) == normalizar(query))
+         ]
+-        items = [item for item in matches if item.get("type") == (1 if args.item else 2)]
++        items = [item for item in matches if item.get("type") == (1 if args.item or args.dominio else 2)]
+         if not items and args.item and not item_id and query.strip():
+             candidates = buscar_por_nome(query)
+             if candidates:
+@@ -123,7 +158,14 @@
+         if len(items) > 1:
+             sys.exit(f"Encontrados {len(items)} logins com esse nome. Solicite o UUID.")
+         if args.campo:
+-            value = items[0].get("login", {}).get(args.campo)
++            login_data = items[0].get("login") or {}
++            if args.campo == "login":
++                user, password = login_data.get("username"), login_data.get("password")
++                if not all(isinstance(v, str) and v and "\0" not in v for v in (user, password)):
++                    sys.exit("Campo solicitado vazio")
++                value = user + "\0" + password
++            else:
++                value = login_data.get(args.campo)
+             if not isinstance(value, str) or not value:
+                 sys.exit("Campo solicitado vazio")
+             result = subprocess.run(command, input=value.encode(), env=consumer_env,
+@@ -131,7 +173,7 @@
+             if result.returncode:
+                 sys.exit("Comando consumidor falhou")
+             print("Comando consumidor concluído")
+-        elif args.item:
++        elif args.item or args.dominio:
+             print("Login encontrado na coleção Hermes")
+         else:
+             print("TLS, login, sincronização e nota fictícia confirmados")
