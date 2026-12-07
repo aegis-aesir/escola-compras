@@ -4,7 +4,23 @@ import json
 import os
 import sys
 from pathlib import Path
+from runpy import run_path
 from urllib.parse import urlsplit
+
+# Lê o pedido e confere o Chrome de pesquisa antes de carregar o Hermes: com o navegador
+# indisponível, a resposta sai em segundos, sem Google, TinyFish ou catálogo.
+try:
+    raw = sys.stdin.buffer.read(65537)
+    if len(raw)>65536:
+        raise ValueError("entrada muito longa")
+    request = json.loads(raw)
+    early = run_path(str(Path(__file__).with_name("browser_check.py")))["preflight"](request)
+except Exception as exc:
+    print(json.dumps({"error": str(exc) if type(exc) is ValueError else "pedido inválido ou indisponível"}))
+    sys.exit(1)
+if early:
+    print(json.dumps(early, ensure_ascii=False))
+    sys.exit(0)
 
 os.environ["HERMES_HOME"] = "/home/agente/.hermes/profiles/operacional"
 sys.path.insert(0, "/home/agente/.hermes/hermes-agent")
@@ -12,7 +28,6 @@ import hermes_bootstrap
 from tools.web_tools import web_search_tool, web_extract_tool
 
 
-from runpy import run_path
 match = run_path(str(Path(__file__).with_name("product_match.py")))
 
 
@@ -136,10 +151,7 @@ def execute(data, provider=None):
 
 
 try:
-    raw = sys.stdin.buffer.read(65537)
-    if len(raw)>65536:
-        raise ValueError("entrada muito longa")
-    print(json.dumps(execute(json.loads(raw)),ensure_ascii=False))
+    print(json.dumps(execute(request),ensure_ascii=False))
 except Exception as exc:
     print(json.dumps({"error": str(exc) if type(exc) in (RuntimeError, ValueError) else "pedido inválido ou indisponível"}))
     sys.exit(1)
