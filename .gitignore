@@ -49,3 +49,4 @@ yarn-error.log*
 /.ceea-worktree.json
 /AGENTS.override.md
 /.ceea-workspace/
+__pycache__/

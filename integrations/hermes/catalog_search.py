@@ -4,6 +4,15 @@ from hashlib import sha256
 from urllib.parse import quote, urlsplit
 import re
 
+try:
+    from store_popups import COCIL_OVERLAYS, dismiss_before_read
+except ModuleNotFoundError:
+    # The service runs `python -I` and loads this file with runpy: the folder is not on sys.path.
+    from pathlib import Path as _Path
+    from runpy import run_path as _run_path
+    _popups = _run_path(str(_Path(__file__).with_name("store_popups.py")))
+    COCIL_OVERLAYS, dismiss_before_read = _popups["COCIL_OVERLAYS"], _popups["dismiss_before_read"]
+
 STORES = {
     "disbralam.com.br": ("https://disbralam.com.br/advanced_search_result.php?search_in_description=1&keywords={}", '#listaProdutosContainer a[href]'),
     "google.com": ("https://www.google.com/maps/search/{}", 'a[href*="/maps/place/"]'),
@@ -17,11 +26,19 @@ STORES = {
 }
 
 
+class CatalogProducts(list):
+    """Distingue a mensagem explícita da loja de uma lista sem links reconhecidos."""
+    def __init__(self, rows, confirmed_empty=False):
+        super().__init__(rows)
+        self.confirmed_empty = confirmed_empty
+
+
 def search_catalog(domain, terms, browse, decide=None):
     template, selector = STORES[domain]
     query = terms.replace(" ", "-") if domain == "mercadolivre.com.br" else terms
     url = template.format(quote(query, safe=""))
     seen, products = set(), {}
+    confirmed_empty = False
     for _ in range(4):
         seen.add(url)
         try:
@@ -30,6 +47,7 @@ def search_catalog(domain, terms, browse, decide=None):
             if products:
                 break
             raise
+        confirmed_empty = confirmed_empty or page.get("confirmedEmpty") is True
         for row in page.get("rows", []):
             if public_catalog_link(row["url"],domain):
                 products.setdefault(row["url"],row)
@@ -61,7 +79,7 @@ def search_catalog(domain, terms, browse, decide=None):
         if type(i) is not int or not 0<=i<len(links):
             break
         url=links[i]["url"]
-    return list(products.values())
+    return CatalogProducts(products.values(),confirmed_empty and not products)
 
 
 def public_catalog_link(url,domain):
@@ -78,6 +96,7 @@ def read_catalog_page(domain,url,selector,browse):
       if (!allowed(location.hostname)) return {rows:[]};
       const rows = new Map();
       for (const link of document.querySelectorAll(SELECTOR)) {
+        if (domain === "cocil.com.br" && link.closest(OVERLAYS)) continue;
         const u = new URL(link.href);
         if (u.protocol !== 'https:' || !allowed(u.hostname) || u.username || u.password) continue;
         if (domain === "mercadolivre.com.br" && u.pathname.startsWith("/mclics/")) continue;
@@ -88,6 +107,7 @@ def read_catalog_page(domain,url,selector,browse):
       }
       const links=new Map();
       for (const link of document.querySelectorAll('a[href]')) {
+        if (domain === "cocil.com.br" && link.closest(OVERLAYS)) continue;
         const u=new URL(link.href);
         u.hash=''; u.searchParams.delete('osCsid');
         const title=(link.innerText.trim() || link.title || link.querySelector('img')?.alt || '').trim();
@@ -95,14 +115,16 @@ def read_catalog_page(domain,url,selector,browse):
           links.set(u.href,{url:u.href,title:title.slice(0,180)});
         if(links.size>=100) break;
       }
-      return {rows:Array.from(rows.values()),links:Array.from(links.values())};
-    })()""".replace("DOMAIN", json.dumps(domain)).replace("SELECTOR", json.dumps(selector))
+      const empty = document.querySelector('main,[role="main"]')?.innerText || '';
+      const confirmedEmpty = /(?:nenhum(?: produto| resultado) (?:foi )?encontrado|não encontramos (?:nenhum produto|resultados) para)/i.test(empty);
+      return {rows:Array.from(rows.values()),links:Array.from(links.values()),confirmedEmpty};
+    })()""".replace("DOMAIN", json.dumps(domain)).replace("SELECTOR", json.dumps(selector)).replace("OVERLAYS", json.dumps(COCIL_OVERLAYS))
     session = "ceea-catalogo-" + sha256(url.encode()).hexdigest()[:12]
     expression = "JSON.stringify(" + read + ")"
     script = f"""import time, json
 new_tab({url!r})
 wait_for_load()
-for attempt in range(5):
+{dismiss_before_read(url)}for attempt in range(5):
     page = json.loads(js({expression!r}))
     if page['rows'] or attempt == 4:
         break

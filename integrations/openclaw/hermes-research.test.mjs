@@ -106,3 +106,36 @@ test('pesquisa por item transporta uma operação e recusa resultado de outra re
   assert.equal((await execute(async (...args) => ({ ...await run(...args), key: { revision:'anterior' } }))).outcome, 'error');
   assert.equal((await execute(async (...args) => ({ ...await run(...args), offers: [{ ...page, analysis:{} }] }))).outcome, 'error');
 });
+
+test('telemetria conserva apenas códigos reconhecidos e vincula o retorno à tentativa', async () => {
+  const config=bridgeConfig({...baseEnv,...on});
+  const task={...job,requestId:'teste',itemIndex:0,researchAttempt:2,estimateProtocol:'hermes-item-v1',
+    researchCriteria:{revision:'v1',authorizedSites:['amazon.com.br']}};
+  const event={at:'2026-12-04T12:00:00Z',round:'exact',store:'amazon.com.br',stage:'open',code:'blocked'};
+  const run=async (_transport,body)=>{
+    assert.equal(body.key.attempt,2);
+    return {key:body.key,retryableFailure:true,offers:[],candidates:[],analysisReason:'Motivo interno.',
+      researchEvents:[{...event,raw:'PRIVATE TEST'},{...event,store:'cocil.com.br'},{...event,stage:'private'}]};
+  };
+  const exec=callback=>executeJob(config,task,()=>assert.fail(),undefined,callback);
+  const result=await exec(run);
+  assert.equal(result.outcome,'error');assert.deepEqual(result.researchEvents,[event]);
+  const stale=await exec(async(...args)=>{const r=await run(...args);return {...r,key:{...r.key,attempt:1}}});
+  assert.equal(stale.researchEvents,undefined);
+});
+
+test('consulta da busca só viaja ao Site que anunciou query-v1 e só com palavras dos critérios', async () => {
+  const config=bridgeConfig({...baseEnv,...on});
+  const criteria={revision:'v1',authorizedSites:['cocil.com.br'],searchName:'tinta glasu semibrilho branco neve 18L',minimumRequirements:'lata 18 L'};
+  const task={...job,requestId:'teste',itemIndex:0,researchAttempt:1,estimateProtocol:'hermes-item-v1',researchCriteria:criteria};
+  const base={at:'2026-12-05T12:00:00Z',round:'exact',store:'cocil.com.br',stage:'search',code:'found'};
+  const run=async (_t,body)=>({key:body.key,offers:[],candidates:[],analysisReason:'Nenhuma oferta comprovada.',
+    researchEvents:[{...base,step:'reformulated',query:'tinta glasu https://evil.example/?token=SECRET neve 18L'},
+      {...base,step:'invented',query:'glasu'},{...base,stage:'open',query:'tinta',step:'initial'}]});
+  const exec=t=>executeJob(config,t,()=>assert.fail(),undefined,run);
+  const traced=await exec({...task,researchTrace:'query-v1'});
+  assert.deepEqual(traced.researchEvents,[{...base,step:'reformulated',query:'tinta glasu neve 18L'},{...base,query:'glasu'},{...base,stage:'open'}]);
+  assert.doesNotMatch(JSON.stringify(traced),/SECRET|evil/);
+  const legacy=await exec(task);
+  assert.deepEqual(legacy.researchEvents,[base,base,{...base,stage:'open'}]);
+});

@@ -4,7 +4,23 @@ import json
 import os
 import sys
 from pathlib import Path
+from runpy import run_path
 from urllib.parse import urlsplit
+
+# Lê o pedido e confere o Chrome de pesquisa antes de carregar o Hermes: com o navegador
+# indisponível, a resposta sai em segundos, sem Google, TinyFish ou catálogo.
+try:
+    raw = sys.stdin.buffer.read(65537)
+    if len(raw)>65536:
+        raise ValueError("entrada muito longa")
+    request = json.loads(raw)
+    early = run_path(str(Path(__file__).with_name("browser_check.py")))["preflight"](request)
+except Exception as exc:
+    print(json.dumps({"error": str(exc) if type(exc) is ValueError else "pedido inválido ou indisponível"}))
+    sys.exit(1)
+if early:
+    print(json.dumps(early, ensure_ascii=False))
+    sys.exit(0)
 
 os.environ["HERMES_HOME"] = "/home/agente/.hermes/profiles/operacional"
 sys.path.insert(0, "/home/agente/.hermes/hermes-agent")
@@ -12,13 +28,12 @@ import hermes_bootstrap
 from tools.web_tools import web_search_tool, web_extract_tool
 
 
-from runpy import run_path
 match = run_path(str(Path(__file__).with_name("product_match.py")))
 
 
 def decide(prompt, payload):
     from agent.auxiliary_client import call_llm
-    model = "gpt-6.2-astra"
+    model = "gpt-6.2-sol"
     route = {}
     completion = call_llm(
         provider="openai-codex", model=model, tools=[], timeout=120, route_info=route,
@@ -63,7 +78,7 @@ def execute(data, provider=None):
         return research(data, decide,
                         lambda query: execute({"op":"search","query":query,"count":5}, provider)["results"],
                         lambda url: execute({"op":"extract","url":url}, provider), execute, browser_search,
-                        lambda domain, terms: catalog(domain, terms, browser_exec, decide))
+                        lambda domain, terms, explore=True: catalog(domain, terms, browser_exec, decide if explore else None))
     if data.get("op") == "analyze":
         required = ("item","pages")
         optional = ("researchCriteria","researchItem","freightSimulation")
@@ -115,23 +130,28 @@ def execute(data, provider=None):
         if amazon["needs_browser"](url, content) or (not content and amazon["product_id"](url)):
             from tools.browser_use_cli import browser_exec
             return amazon["read_offer"](url, browser_exec)
-        if not rows or rows[0].get("error") or not content:
+        failed = not rows or rows[0].get("error") or not content
+        store = run_path(str(Path(__file__).with_name("store_browser.py")))
+        # Login sob demanda: desligado por padrão; só lojas cadastradas e só quando falta preço.
+        login = None
+        if os.environ.get("CEEA_LOGIN_SOB_DEMANDA") == "1" and store["_in_stores"](url, store["STORES"]) \
+                and not store["has_price"](content):
+            login = run_path(str(Path(__file__).with_name("store_login.py")))["make_login"](
+                os.environ.get("CEEA_LOGIN_CDP", "http://127.0.0.1:9322"))
+        if failed or login:
             from tools.browser_use_cli import browser_exec
-            store = run_path(str(Path(__file__).with_name("store_browser.py")))
-            page = store["read_public_offer"](url, browser_exec)
-            if page.get("text"):
+            page = store["read_public_offer"](url, browser_exec, login=login)
+            if page.get("text") or page.get("login"):
                 return page
-            raise RuntimeError("extração indisponível")
+            if failed:
+                raise RuntimeError("extração indisponível")
         text, marker, _ = rows[0]["content"].partition("\n\n[... middle omitted — see footer ...]")
         return {"title": rows[0].get("title",""), "text": text, "truncated": bool(marker)}
     raise ValueError("operação desconhecida")
 
 
 try:
-    raw = sys.stdin.buffer.read(65537)
-    if len(raw)>65536:
-        raise ValueError("entrada muito longa")
-    print(json.dumps(execute(json.loads(raw)),ensure_ascii=False))
+    print(json.dumps(execute(request),ensure_ascii=False))
 except Exception as exc:
     print(json.dumps({"error": str(exc) if type(exc) in (RuntimeError, ValueError) else "pedido inválido ou indisponível"}))
     sys.exit(1)

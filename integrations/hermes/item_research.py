@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlsplit
 from time import monotonic
 import re
+from threading import Lock
 
 
 TECH_STORES = ("infostore.com.br", "truedata.com.br")
@@ -16,6 +17,55 @@ def preferred_store(url, domains):
     return any(host == domain or host.endswith("." + domain) for domain in domains)
 
 
+def catalog_terms(description, brand, minimum):
+    """Keep each criterion in the query unless its phrase is already present."""
+    def normalized(text):
+        # Numeric unit spacing varies across catalogs (18 L / 18L, 3,6 L / 3,6L).
+        return re.sub(r"(?<=\d)\s+(?=(?:ml|cl|dl|l|kg|mg|g|mm|cm|m)\b)", "", text.casefold())
+
+    query = description
+    for part in [brand, *re.split(r"[;\n]", minimum)]:
+        phrase = part.strip()
+        if phrase and not re.search(r"(?<![\w.,])" + re.escape(normalized(phrase)) + r"(?!\w)", normalized(query)):
+            query += " " + phrase
+    return query
+
+
+SIZE = re.compile(r"(?<![\w.,])\d+(?:[.,]\d+)?\s*(?:ml|l|litros?|kg|g|mm|cm|m)\b", re.I)
+MAX_QUERIES_PER_STORE = 5
+
+
+def criteria_vocabulary(*texts):
+    return {w.casefold() for text in texts for w in re.findall(r"[\w,.]+", text or "")}
+
+
+def criteria_query(query, vocabulary):
+    """Only words from the administrative criteria may appear in a query or in its diagnostic."""
+    words = [w for w in re.findall(r"[\w,.]+", query or "") if w.casefold() in vocabulary]
+    return " ".join(words)[:120].strip(" ,.")
+
+
+def query_variants(name, brand, minimum):
+    """Deterministic reformulations, broad to narrow is avoided: each one removes noise."""
+    compact = lambda text: re.sub(r"(?<=\d)\s+(?=(?:ml|l|kg|g|mm|cm|m)\b)", "", text, flags=re.I)
+    without_size = " ".join(SIZE.sub(" ", name).split())
+    words = without_size.split()
+    variants = [catalog_terms(name, brand, minimum), compact(name), without_size,
+                " ".join(words[1:]) if len(words) > 2 else ""]
+    return unique_queries(variants)
+
+
+def unique_queries(queries):
+    seen, out = set(), []
+    for query in queries:
+        query = " ".join((query or "").split())
+        key = query.casefold()
+        if query and key not in seen:
+            seen.add(key)
+            out.append(query)
+    return out
+
+
 def research(data, decide, search, extract, analyze, browser_search=None, catalog_search=None):
     criteria = data.get("researchCriteria") or {}
     name = (criteria.get("searchName") or "").strip()
@@ -26,23 +76,41 @@ def research(data, decide, search, extract, analyze, browser_search=None, catalo
     passes = [(reference, False)]
     if criteria.get("allowSimilar"):
         passes.append(("", True))
-    results, errors = [], []
+    results, errors, events = [], [], []
+    lock = Lock()
+    def observe(stage, code, store=None, similar=False, query=None, step=None):
+        with lock:
+            if len(events) >= 200:
+                return
+            entry = {"stage":stage, "code":code, "round":"similar" if similar else "exact",
+                     "at":datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00","Z")}
+            if store:
+                entry["store"] = store
+            if query:
+                entry["query"] = query
+            if step:
+                entry["step"] = step
+            events.append(entry)
     for brand, similar in passes:
         item = {k: data["item"][k] for k in ("quantity","unit","category","subscription") if k in data["item"]}
         item.update(name=name, spec=minimum, brand=brand)
         selected = {"searchName":name, "minimumRequirements":minimum, "brandModel":brand,
                     "brandPolicy":"reference" if similar else "required", "allowSimilar":similar,
                     "authorizedSites":criteria.get("authorizedSites")}
-        terms = " ".join(dict.fromkeys(part for part in (name,brand,minimum) if part))
+        terms = catalog_terms(name, brand, minimum)
         try:
             results.append(research_pass({**data,"item":item,"researchItem":item,"researchCriteria":selected},
-                                         decide, search, extract, analyze, browser_search, catalog_search, terms))
-        except RuntimeError as exc:
-            errors.append(str(exc))
+                                         decide, search, extract, analyze, browser_search, catalog_search, terms,
+                                         lambda stage,code,store=None,**extra: observe(stage,code,store,similar,**extra)))
+        except Exception as exc:
+            code = "timeout" if isinstance(exc,TimeoutError) else "unavailable" if isinstance(exc,(OSError,RuntimeError)) else "failed"
+            observe("execution",code,similar=similar)
+            errors.append("Pesquisa não concluída nesta rodada.")
     if not results:
-        raise RuntimeError("; ".join(errors))
+        return {"key": data["key"], "offers":[], "candidates":[], "researchEvents":events,
+                "retryableFailure":True,"analysisReason":"A pesquisa não pôde ser concluída nesta execução."}
     seen = set()
-    merged = {"key":data["key"]}
+    merged = {"key":data["key"], "researchEvents":events}
     for field in ("offers","candidates"):
         rows = []
         for result in results:
@@ -51,27 +119,56 @@ def research(data, decide, search, extract, analyze, browser_search=None, catalo
                     rows.append(row)
                     seen.add(row["url"])
         merged[field] = rows[:5-len(merged.get("offers",[]))]
-    merged["analysisReason"] = " ".join(dict.fromkeys([r["analysisReason"] for r in results]+errors))[:800]
+    merged["analysisReason"] = ("Oferta encontrada para conferência." if merged["offers"] else
+                                "Há candidatos que exigem conferência." if merged["candidates"] else
+                                "Nenhuma oferta comprovada nesta execução. Consulte os detalhes da pesquisa.")
     return merged
 
 
-def research_pass(data, decide, search, extract, analyze, browser_search=None, catalog_search=None, terms=None):
+def research_pass(data, decide, search, extract, analyze, browser_search=None, catalog_search=None, terms=None, observe=lambda *args, **kwargs: None):
     context = {k:data[k] for k in ("item","researchItem","researchCriteria","freightSimulation") if k in data}
     planning = dict(context)
     criteria = context.get("researchCriteria") or {}
     seen, offers, candidates, reasons = set(), [], [], []
     read_attempts = read_errors = 0
+    discovery_succeeded = False
     started = monotonic()
     def inspect_sources(rows, chosen):
         nonlocal read_attempts, read_errors
         def inspect(url):
+            store = next((d for d in allowed if preferred_store(url,[d])),None)
+            stage = "open"
             try:
                 page=extract(url)
+                if page.get("login"):
+                    observe("login",page["login"],store)
                 if not page.get("text"):
+                    issue = page.get("diagnostic")
+                    observe("price" if issue=="no_price" else "open",
+                            {"blocked":"blocked","no_price":"not_shown"}.get(issue,"unconfirmed"),store)
                     return None,page.get("browserIssue") or "Página sem conteúdo disponível.",False
                 evidence={"url":url,"title":(page.get("title") or rows[url]["title"] or urlsplit(url).hostname)[:300],
                           "text":page["text"][:3500],"origin":"public"}
+                observe("open","found",store)
+                stage = "validation"
                 answer=analyze({**context,"op":"analyze","pages":[dict(evidence)]})
+                conflict = answer.get("contradictionQuote")
+                incompatible = (answer.get("status")=="needs_review" and answer.get("itemMatches") is False
+                                and isinstance(conflict,str) and len(conflict.strip())>=5 and conflict in page["text"])
+                match_ok = answer.get("status") in ("verified","to_check")
+                observe(stage,"verified" if match_ok else "incompatible" if incompatible else "unconfirmed",store)
+                price = answer.get("priceQuote")
+                price_found = isinstance(price,str) and price.strip() and price in page["text"]
+                observe("price","found" if price_found else "unconfirmed",store)
+                if data.get("freightSimulation"):
+                    freight = answer.get("freight") or {}
+                    quote = freight.get("quote")
+                    if freight.get("status")=="not_shown":
+                        observe("freight","not_shown",store)
+                    elif isinstance(quote,str) and quote.strip() and quote in page["text"]:
+                        observe("freight","found",store)
+                    else:
+                        observe("freight","unconfirmed",store)
                 # Apenas trechos presentes na oferta podem ser apresentados como condições de entrega.
                 deadline=answer.get("deliveryQuote","")
                 destination = data.get("freightSimulation") or {}
@@ -85,7 +182,8 @@ def research_pass(data, decide, search, extract, analyze, browser_search=None, c
                 evidence["store"]=urlsplit(url).hostname
                 evidence["analysis"]=answer
                 return evidence,answer.get("reason","Oferta sem comprovação."),False
-            except Exception:
+            except Exception as exc:
+                observe(stage,"timeout" if isinstance(exc,TimeoutError) else "failed" if stage=="validation" else "unavailable",store)
                 return None,"Não foi possível ler ou analisar esta página.",True
         with ThreadPoolExecutor(3) as pool:
             for url,(page,reason,failed) in zip(chosen,pool.map(inspect,chosen)):
@@ -168,10 +266,78 @@ def research_pass(data, decide, search, extract, analyze, browser_search=None, c
                 raise ValueError("Plano de pesquisa inválido")
         rows = {}
         def discover(query):
-            try:
-                return catalog_search(query, terms) if domains else None
-            except Exception:
+            if not domains:
                 return None
+            store = "maps" if query == "google.com" else query
+            if query == "google.com":
+                try:
+                    group = catalog_search(query, terms)
+                except Exception as exc:
+                    observe("search","timeout" if isinstance(exc,TimeoutError) else "unavailable",store)
+                    return None
+                observe("search","found" if group else "empty" if getattr(group,"confirmed_empty",False) else "unconfirmed",store)
+                return group
+            return adaptive_catalog(query, store)
+        def adaptive_catalog(domain, store):
+            """Reformulate the catalog query within the store without relaxing acceptance criteria.
+
+            Order: deterministic variants, then up to two model reformulations restricted to
+            criteria words, then a single category/filter exploration. Bounded by query count and time."""
+            name = criteria.get("searchName") or context["item"].get("name") or terms
+            brand = criteria.get("brandModel") or ""
+            minimum = criteria.get("minimumRequirements") or ""
+            vocabulary = criteria_vocabulary(name, brand, minimum)
+            variants = query_variants(name, brand, minimum)
+            tried, result, outages = [], None, [0]
+            def attempt(query, step, explore=False):
+                nonlocal result
+                # Two consecutive outages mean the store is unreachable: reformulating will not help.
+                if outages[0] >= 2:
+                    return None
+                # One slot is reserved for the category/filter exploration.
+                if len(tried) >= MAX_QUERIES_PER_STORE - (0 if explore else 1) or (not explore and query.casefold() in tried):
+                    return None
+                if monotonic() - started > 300:
+                    observe("search","timeout",store,step=step)
+                    return None
+                tried.append(query.casefold())
+                shown = criteria_query(query, vocabulary)
+                try:
+                    group = catalog_search(domain, query, explore=explore)
+                except Exception as exc:
+                    outages[0] += 1
+                    observe("search","timeout" if isinstance(exc,TimeoutError) else "unavailable",store,query=shown,step=step)
+                    return None
+                outages[0] = 0
+                result = group if result is None or group else result
+                observe("search","found" if group else "empty" if getattr(group,"confirmed_empty",False) else "unconfirmed",
+                        store,query=shown,step=step)
+                return group or None
+            for index, query in enumerate(variants[:3]):
+                found = attempt(query, "initial" if index == 0 else "reformulated")
+                if found:
+                    return found
+            try:
+                plan = decide("A busca no catálogo da loja não trouxe produtos. Proponha até duas consultas curtas "
+                              "para o buscador da própria loja, usando apenas palavras dos critérios (sem medidas "
+                              "repetidas, sem nome da loja, sem operadores). Não relaxe os critérios: a conferência "
+                              "do produto continua exigindo todos os mínimos. "
+                              'Responda {"consultas":["...","..."]}.',
+                              {"criterios":{"searchName":name,"brandModel":brand,"minimumRequirements":minimum},
+                               "tentadas":tried})
+                proposed = plan.get("consultas") if isinstance(plan, dict) else None
+            except Exception:
+                proposed = None
+            extra = unique_queries([criteria_query(q, vocabulary) for q in (proposed or []) if isinstance(q, str)])[:2]
+            for query in unique_queries(extra + variants[3:]):
+                found = attempt(query, "reformulated")
+                if found:
+                    return found
+            if result is not None:
+                found = attempt(variants[-1] if len(variants) > 1 else variants[0], "category", explore=True)
+                if found:
+                    return found
+            return result
         queries=[q[:500] for q in queries if isinstance(q,str) and q.strip()][:len(domains) or 4]
         if not queries:
             raise ValueError("Hermes não definiu consultas para o item.")
@@ -184,12 +350,16 @@ def research_pass(data, decide, search, extract, analyze, browser_search=None, c
                 browser_result=browser_search(queries[0])
                 browser_rows=browser_result["results"]
                 browser_ok=not browser_result.get("browserIssue")
+                observe("search","blocked" if browser_result.get("diagnostic")=="blocked" else
+                        "found" if browser_rows else "unconfirmed" if browser_ok else "unavailable","google")
                 if browser_result.get("browserIssue"):
                     reasons.append(browser_result["browserIssue"])
-            except Exception:
+            except Exception as exc:
+                observe("search","timeout" if isinstance(exc,TimeoutError) else "unavailable","google")
                 reasons.append("Não foi possível consultar o Google no navegador.")
         with ThreadPoolExecutor(4) as pool:
             groups=list(pool.map(discover,queries))
+            discovery_succeeded |= browser_ok or any(group is not None for group in groups)
             if not browser_ok and not browser_rows and all(group is None for group in groups):
                 if domains and category != "tinta":
                     reasons.append("Catálogos indisponíveis: " + ", ".join(domains))
@@ -230,6 +400,8 @@ def research_pass(data, decide, search, extract, analyze, browser_search=None, c
         inspect_sources(rows, chosen)
         if len({p["store"] for p in offers if p["analysis"]["status"]=="verified"})>=2:
             break
+    if not discovery_succeeded and not read_attempts:
+        raise RuntimeError("Pesquisa indisponível nesta execução.")
     if read_attempts and read_errors == read_attempts:
         raise RuntimeError("Não foi possível ler as páginas ou concluir a análise no Hermes.")
     offers.sort(key=lambda p:p["analysis"]["status"]!="verified")

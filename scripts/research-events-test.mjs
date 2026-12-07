@@ -47,6 +47,8 @@ try{
  const secret='do-not-persist-TEST';
  await assert.rejects(()=>api.completeJob(db,{...priced(current,120),researchEvents:[{...observation,token:secret}]},later(now,3)));
  await assert.rejects(()=>api.completeJob(db,{...priced(current,120),researchEvents:[{...observation,store:'https://example.com/?secret='+secret}]},later(now,3)));
+ await assert.rejects(()=>api.completeJob(db,{...priced(current,120),researchEvents:[{...observation,stage:'search',query:'https://example.com/?secret='+secret}]},later(now,3)));
+ await assert.rejects(()=>api.completeJob(db,{...priced(current,120),researchEvents:[{...observation,stage:'search',step:'livre'}]},later(now,3)));
  await api.completeJob(db,{...priced(previous,21),researchEvents:[observation]},later(now,3));
  const currentLine=() => read('redo').then(r=>r.estimate.lines.find(l=>l.kind==='product'));
  assert.equal((await currentLine()).searchRevision,current.researchCriteria.revision);
@@ -58,7 +60,9 @@ try{
  const response={...priced(retry,129.9),researchEvents:[
   {...observation,at:later(now,7)}, {...observation,at:later(now,7),store:'mercadolivre.com.br',stage:'price',code:'found'},
   {...observation,at:later(now,7),store:'mercadolivre.com.br',stage:'freight',code:'not_shown'},
-  {...observation,at:later(now,7),store:'cocil.com.br'}]};
+  {...observation,at:later(now,7),store:'cocil.com.br'},
+  {...observation,at:later(now,7),stage:'search',code:'empty',step:'initial',query:'Assento sanitário Material branco'},
+  {...observation,at:later(now,7),stage:'search',code:'found',step:'reformulated',query:'Assento promoção'}]};
  await api.completeJob(db,response,later(now,7));
  assert.deepEqual(await api.completeJob(db,response,later(now,7)),{duplicate:true});
  const finished=(await jobs()).find(x=>x.id===retry.id), events=finished.researchEvents;
@@ -68,6 +72,8 @@ try{
  assert.equal(events.filter(e=>e.stage==='open').length,2);
  assert.ok(events.some(e=>e.stage==='freight'&&e.code==='not_shown'));
  assert.ok(!events.some(e=>e.store==='cocil.com.br'));
+ const searches=events.filter(e=>e.stage==='search').map(({step,query,code})=>({step,query,code}));
+ assert.deepEqual(searches,[{step:'initial',query:'Assento sanitário Material branco',code:'empty'},{step:'reformulated',query:undefined,code:'found'}],'consulta só com palavras dos critérios');
  const get=()=>route.GET(new Request('https://example.com/api/data'));
  for(const role of ['admin','administrativo','geral','financeiro','solicitante']){
   globalThis.redoTestUser={...adm,role,id:role==='solicitante'?'setor':'adm'};
@@ -77,5 +83,5 @@ try{
   assert.equal(JSON.stringify(json).includes(events[0].id),grants);
   assert.ok(!JSON.stringify(json).includes(secret));
  }
- console.log('PASS: falha parcial, tentativas numeradas, idempotência, revisão atrasada, sanitização e GET da API em cinco perfis.');
+ console.log('PASS: consulta e etapa da busca sanitizadas, falha parcial, tentativas numeradas, idempotência, revisão atrasada, sanitização e GET da API em cinco perfis.');
 }finally{await mf.dispose();delete globalThis.redoTestEnv;delete globalThis.redoTestUser}
