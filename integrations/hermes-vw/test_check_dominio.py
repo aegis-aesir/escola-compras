@@ -19,13 +19,17 @@ class CheckDominioTest(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory(dir=WORK)
         cls.secret = "Tst-" + secrets.token_urlsafe(16)
         cls.items = [
-            store_item("loja-a.test", "usuario.teste", cls.secret),
+            # O nome não importa: só a origem exata https://<host> da URI.
+            store_item("loja-a.test", "usuario.teste", cls.secret, name="loja-a.test"),
             store_item("loja-b.test", "usuario.teste", cls.secret, uri="https://www.loja-b.test/conta"),
+            store_item("porta.test", "u", cls.secret, uri="https://porta.test:443/entrar"),
             store_item("dupla.test", "u1", cls.secret),
-            store_item("dupla.test", "u2", cls.secret, name="Loja · dupla.test (2)"),
-            store_item("semprefixo.test", "u", cls.secret, name="semprefixo.test"),
+            store_item("dupla.test", "u2", cls.secret, name="Outro nome", uri="https://dupla.test/login"),
             store_item("inseguro.test", "u", cls.secret, uri="http://inseguro.test"),
+            store_item("outraporta.test", "u", cls.secret, uri="https://outraporta.test:8443"),
+            store_item("semesquema.test", "u", cls.secret, uri="semesquema.test"),
             store_item("pessoal.test", "u", cls.secret, organization=None),
+            store_item("nota.test", "u", cls.secret, item_type=2),
         ]
         cls.check, cls.env = make_vault(cls.tmp.name, cls.items)
         cls.sink = Path(cls.tmp.name) / "recebido"
@@ -45,21 +49,26 @@ class CheckDominioTest(unittest.TestCase):
     def assert_no_secret(self, done):
         self.assertNotIn(self.secret.encode(), done.stdout + done.stderr)
 
-    def test_exact_host_delivers_user_and_password_by_stdin(self):
+    def test_exact_origin_delivers_user_and_password_by_stdin(self):
         done = self.run_check("--dominio", "loja-a.test", "--campo", "login")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.sink.read_bytes(), b"usuario.teste\0" + self.secret.encode())
         self.assert_no_secret(done)
 
-    def test_subdomain_and_case(self):
-        done = self.run_check("--dominio", "WWW.Loja-A.test.", "--campo", "login")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self.run_check("--dominio", "loja-b.test").returncode, 3,
-                         "URI em www. não cobre o domínio pai")
-        self.assertEqual(self.run_check("--dominio", "www.loja-b.test").returncode, 0)
+    def test_name_without_prefix_path_and_default_port(self):
+        for host in ("loja-a.test", "WWW.Loja-B.test.", "porta.test"):
+            with self.subTest(host=host):
+                self.assertEqual(self.run_check("--dominio", host, "--campo", "login").returncode, 0)
+
+    def test_subdomain_and_parent_are_refused(self):
+        for host in ("www.loja-a.test", "loja-b.test", "x.www.loja-b.test"):
+            with self.subTest(host=host):
+                self.assertEqual(self.run_check("--dominio", host, "--campo", "login").returncode, 3)
+                self.assertFalse(self.sink.exists())
 
     def test_without_login_exits_3_and_runs_no_consumer(self):
-        for host in ("nenhuma.test", "semprefixo.test", "inseguro.test", "pessoal.test", "a-loja-a.test"):
+        for host in ("nenhuma.test", "inseguro.test", "outraporta.test", "semesquema.test", "pessoal.test",
+                     "nota.test", "a-loja-a.test"):
             with self.subTest(host=host):
                 done = self.run_check("--dominio", host, "--campo", "login")
                 self.assertEqual(done.returncode, 3)
@@ -89,7 +98,7 @@ class CheckDominioTest(unittest.TestCase):
         self.assertEqual(self.sink.read_text(), "[]")
 
     def test_existing_item_mode_still_works(self):
-        done = self.run_check("--item", "Loja · loja-a.test", "--campo", "password")
+        done = self.run_check("--item", "loja-a.test", "--campo", "password")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.sink.read_bytes(), self.secret.encode())
 

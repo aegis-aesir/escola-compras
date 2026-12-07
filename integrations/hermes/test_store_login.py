@@ -36,9 +36,10 @@ vault_mod = run_path(str(ROOT / "integrations/hermes-vw/fake_vault.py"))
 
 # Lojas fictícias (lista de permissão dos testes) e as reais usadas no cenário h (servidas pelo proxy falso).
 FAKE_STORES = ("loja-publica.test", "loja-sessao.test", "loja-login.test", "loja-semcred.test", "loja-redir.test",
-               "loja-action.test", "loja-http.test", "loja-captcha.test", "loja-2fa.test", "loja-errada.test")
+               "loja-action.test", "loja-http.test", "loja-captcha.test", "loja-2fa.test", "loja-errada.test",
+               "loja-dupla.test", "loja-sub.test")
 REAL_FAKED = ("www.infostore.com.br", "www.truedata.com.br")
-HOSTS = FAKE_STORES + ("externo.test",) + REAL_FAKED
+HOSTS = FAKE_STORES + ("externo.test", "www.loja-sub.test") + REAL_FAKED
 
 HEAD = '<!doctype html><html><head><meta charset="utf-8"><title>{t}</title></head><body>' \
        '<header><a href="/carrinho">Carrinho R$ 0,00</a> {menu}</header><main>{body}</main></body></html>'
@@ -88,6 +89,9 @@ class Store:
             return self.page("Produto", product + need)
         if host == "loja-action.test":
             return self.page("Produto", product + need + self.login_form("https://externo.test/coleta"))
+        if host == "loja-sub.test":
+            # Mesmo cadastro, outra origem: o formulário envia para o subdomínio www.
+            return self.page("Produto", product + need + self.login_form("https://www.loja-sub.test/minha-conta/login"))
         if host == "loja-http.test":
             return self.page("Produto", product + need + self.login_form("http://loja-http.test/minha-conta/login"))
         if host == "loja-captcha.test" and path.startswith("/minha-conta/login"):
@@ -224,9 +228,15 @@ class StoreLoginBrowserTest(unittest.TestCase):
         cls.server.tls.load_cert_chain(tmp / "c.pem", tmp / "k.pem")
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         # Cofre fictício: credenciais para as lojas, exceto loja-semcred e infostore; loja-errada com senha errada.
+        # A escolha é só pela origem exata da URI: loja-login tem nome sem prefixo; loja-semcred só tem itens de
+        # subdomínio e http (recusados); loja-dupla tem dois itens com a mesma origem (ambíguo).
         items = [vault_mod["store_item"](d, USER, cls.secret) for d in FAKE_STORES
-                 if d not in ("loja-semcred.test", "loja-errada.test")]
-        items.append(vault_mod["store_item"]("loja-errada.test", USER, "outra-" + secrets.token_urlsafe(8)))
+                 if d not in ("loja-semcred.test", "loja-errada.test", "loja-login.test")]
+        items += [vault_mod["store_item"]("loja-login.test", USER, cls.secret, name="Conta da escola"),
+                  vault_mod["store_item"]("loja-semcred.test", USER, cls.secret, uri="https://www.loja-semcred.test"),
+                  vault_mod["store_item"]("loja-semcred.test", USER, cls.secret, uri="http://loja-semcred.test"),
+                  vault_mod["store_item"]("loja-dupla.test", USER, cls.secret, name="Segunda conta"),
+                  vault_mod["store_item"]("loja-errada.test", USER, "outra-" + secrets.token_urlsafe(8))]
         check, env = vault_mod["make_vault"](tmp / "cofre", items)
         cls.credentials = CountingCredentials(login_mod["VaultCredentials"]((str(check),), env=env))
         # Captura de stdout/stderr deste processo (descritores 1 e 2) durante os cenários.
@@ -321,7 +331,9 @@ class StoreLoginBrowserTest(unittest.TestCase):
                           ("e_not_allowed", "https://externo.test/login"),
                           ("f_captcha", "https://loja-captcha.test/produto/1"),
                           ("f_2fa", "https://loja-2fa.test/produto/1"),
-                          ("wrong_password", "https://loja-errada.test/produto/1")):
+                          ("wrong_password", "https://loja-errada.test/produto/1"),
+                          ("ambiguous", "https://loja-dupla.test/produto/1"),
+                          ("e_subdomain_action", "https://loja-sub.test/produto/1")):
             calls = len(cls.credentials.calls)
             r[name] = {"code": login(url), "vault_calls": cls.credentials.calls[calls:]}
         # Fluxo do store_browser (como no pesquisa-publica com login ligado).
@@ -417,11 +429,17 @@ class StoreLoginBrowserTest(unittest.TestCase):
         self.assertNotIn("loja-semcred.test", [h for h, _ in self.store.logins])
 
     def test_e_refuses_external_or_insecure_destinations_without_filling(self):
-        for name in ("e_redirect", "e_action", "e_http", "e_not_allowed"):
+        for name in ("e_redirect", "e_action", "e_http", "e_not_allowed", "e_subdomain_action"):
             with self.subTest(name=name):
                 self.assertEqual(self.results[name], {"code": "login_refused_origin", "vault_calls": []})
         self.assertFalse([r for r in self.store.requests if r[1] == "externo.test" and r[2] == "POST"])
         self.assertFalse([r for r in self.store.requests if r[0] == "http"])
+        self.assertFalse([r for r in self.store.requests if r[1] == "www.loja-sub.test"])
+
+    def test_ambiguous_credential_fills_nothing(self):
+        self.assertEqual(self.results["ambiguous"], {"code": "login_ambiguous_credential",
+                                                     "vault_calls": ["loja-dupla.test"]})
+        self.assertFalse([r for r in self.store.requests if r[1] == "loja-dupla.test" and r[2] == "POST"])
 
     def test_f_captcha_and_2fa_block(self):
         self.assertEqual(self.results["f_captcha"], {"code": "login_blocked_captcha_2fa", "vault_calls": []})
