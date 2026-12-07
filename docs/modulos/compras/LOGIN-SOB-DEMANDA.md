@@ -193,3 +193,53 @@ Ordem segura de instalação no CT 104 (pelo coordenador, com backup em `/root/c
    sem tocar na ponte nem no WhatsApp) e pesquisar **um** item da loja piloto, acompanhando os eventos e o motivo.
 6. Conferir que nenhum pedido foi a carrinho/checkout e que o journal não contém a senha; só então ampliar para outras
    lojas cadastradas. Mostrar o estágio "login" no Site/ponte é uma mudança à parte.
+
+## 7. Fase 3 — execução de 07/12/2026 (parou na etapa B)
+
+Autorização do Victor repassada pelo coordenador: piloto real no Chrome 9322 e, se passasse, ativação.
+
+### Antes do piloto
+
+- Checagem prévia do Chrome (`browser_check.py`, feita por outro agente na `pesquisa-adaptativa`): revisada,
+  `test_browser_check` 7/7 OK, commit `bf494a5` em `codex/pesquisa-adaptativa`, trazida para esta branch pelo merge
+  `61220f6`. Suíte completa depois do merge: `integrations/hermes` 51 testes OK (com navegador headless), 41 OK +
+  10 pulados sem navegador; `integrations/hermes-vw` 8 OK.
+
+### Etapa A — preparação (só leitura no CT 104)
+
+- `/opt/ceea-hermes` = `main` (13cc8c8) em `amazon_browser`, `catalog_search`, `google_browser`, `item_research`,
+  `product_match` e `store_browser` (iguais ignorando CR). **Única diferença local: `pesquisa-publica.py` usa
+  `model = "gpt-6.2-astra"`** (a `main` e esta branch usam `gpt-6.2-sol`). Ao instalar, preservar `astra`.
+  `store_popups.py`, `browser_check.py` e `store_login.py` não existem em produção.
+- Unidade `ceea-pesquisa@`: `User=agente`, `NoNewPrivileges`, `PrivateTmp`, `UMask=0077`, `RuntimeMaxSec=535`,
+  drop-ins 90-tinyfish, 95-hermes-chrome (`BROWSER_CDP_URL`/`BU_CDP_URL` = 9322) e 96-abrir-hermes. O `run`
+  (dono `agente`) só abre um túnel local para 127.0.0.1:1055 (tailscaled) e chama `/opt/hermes-vw/check`, que usa
+  `/dev/shm` e lê `/etc/vaultwarden-agents/hermes.json` (root:agente 0640). Nada disso depende de privilégio
+  novo ou do `/tmp` compartilhado: **o serviço deve conseguir rodar o `run`** (não testado dentro da unidade).
+- Cofre (`run --buscar`, só nomes/UUID): **nenhum item "Loja · …"**. Existe um login chamado
+  **`tecmasternet.com`** (sem o prefixo). Com o `check --dominio` atual, a Tecmasternet daria
+  `login_no_credential`. Não criei nem alterei itens. Decisão pendente: o Victor renomeia o item para
+  "Loja · tecmasternet.com" (e confere a URI `https://tecmasternet.com`), ou aprova o `--dominio` aceitar também
+  o nome igual ao domínio.
+- **Incompatibilidade com a ponte em produção:** `/opt/ceea-compras/bridge/hermes-research.mjs` é o da `main`,
+  que não conhece `retryableFailure`. A `pesquisa-adaptativa` (e a checagem prévia) devolve falhas como resposta
+  vazia com `retryableFailure:true`; a ponte atual leria isso como pesquisa concluída sem oferta, em vez de erro
+  repetível (a produção atual lança erro). Instalar a `pesquisa-adaptativa` no Hermes exige atualizar junto a ponte
+  (reinício do `ceea-compras-operacional`) e o Site (eventos), o que esta ordem não autoriza. Isso bloqueia a
+  etapa C como foi descrita, mesmo que o piloto passe.
+
+### Etapa B — piloto: não executado
+
+- O túnel `ceea-hermes-chrome.service` está ativo (ssh escutando em 127.0.0.1:9322), mas o Chrome do Windows não
+  responde: `GET /json/version` → "Empty reply from server" em 16:58 e em três tentativas 16:59:04–16:59:48.
+  Conforme a ordem, não chamei o `abrir-hermes` nem acessei o PC do Victor. **Parei aqui.**
+- Nada foi copiado para o CT 104; nenhuma aba aberta; nenhum processo deixado; cofre usado só para listar nomes.
+
+### Para retomar
+
+1. Victor abre o Chrome de pesquisa (9322 responde com `webSocketDebuggerUrl`).
+2. Resolver o nome do item da Tecmasternet (acima).
+3. Decidir a ativação: (a) Hermes + ponte + Site juntos pelo coordenador, ou (b) instalar em produção só o login
+   sobre os arquivos atuais da `main`, sem `pesquisa-adaptativa` (precisa de variante e testes próprios).
+4. Piloto em `/opt/ceea-hermes-piloto` com `VAULT_COMMAND` apontando para um `run-piloto` que chama o `check`
+   novo, via `systemd-run` com as mesmas propriedades da unidade.
