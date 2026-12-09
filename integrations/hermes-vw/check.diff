@@ -1,5 +1,5 @@
 --- check.original	2026-12-07 16:21:14.401942282 +0000
-+++ check	2026-12-07 16:21:31.945828246 +0000
++++ check	2026-12-07 22:03:25.313412174 +0000
 @@ -7,20 +7,32 @@
  import subprocess
  import sys
@@ -17,7 +17,7 @@
  selection.add_argument("--item", help="Nome exato ou UUID de um login na coleção Hermes")
  selection.add_argument("--buscar", help="Procura por parte do nome e exibe somente nomes e UUIDs")
 -parser.add_argument("--campo", choices=["username", "password"])
-+selection.add_argument("--dominio", help="Host da loja; casa a URI https de um login 'Loja · <domínio>' (exato ou subdomínio)")
++selection.add_argument("--dominio", help="Host da loja; escolhe o login cuja URI tem a origem exata https://<host> (porta padrão)")
 +# login = usuário, NUL e senha numa única entrada padrão: uma sessão no cofre por login na loja.
 +parser.add_argument("--campo", choices=["username", "password", "login"])
  parser.add_argument("comando", nargs=argparse.REMAINDER)
@@ -36,31 +36,37 @@
  
  base = pathlib.Path("/opt/hermes-vw")
  auth = pathlib.Path("/etc/vaultwarden-agents/hermes.json")
-@@ -97,18 +109,41 @@
+@@ -97,18 +109,47 @@
              ))
              return candidates
  
-+        def hosts_https(item):
++        def origens_https(item):
++            # Origem = esquema https + host + porta padrão; caminho é ignorado, usuário/senha na URI recusam.
 +            hosts = set()
 +            for entry in (item.get("login") or {}).get("uris") or []:
-+                parsed = urllib.parse.urlsplit(str((entry or {}).get("uri") or "").strip())
-+                if parsed.scheme == "https" and parsed.hostname and not parsed.username and not parsed.password:
++                try:
++                    parsed = urllib.parse.urlsplit(str((entry or {}).get("uri") or "").strip())
++                    port = parsed.port
++                except ValueError:
++                    continue
++                if (parsed.scheme.lower() == "https" and parsed.hostname and port in (None, 443)
++                        and not parsed.username and not parsed.password):
 +                    hosts.add(parsed.hostname.lower().rstrip("."))
 +            return hosts
 +
 +        if args.dominio is not None:
-+            # Somente logins da coleção Hermes nomeados "Loja · ..."; o host pedido é a loja ou um subdomínio dela.
++            # Logins da coleção Hermes com uma URI de origem exatamente https://<host>; o nome do item não conta,
++            # e subdomínio ou domínio-pai não casam.
 +            items = [
 +                item for item in result
 +                if item.get("organizationId") and item.get("type") == 1 and not item.get("deletedDate")
-+                and normalizar(item.get("name", "")).startswith("loja ·")
-+                and any(args.dominio == host or args.dominio.endswith("." + host) for host in hosts_https(item))
++                and args.dominio in origens_https(item)
 +            ]
 +            if not items:
-+                print("Nenhum login de loja cadastrado para o domínio", file=sys.stderr)
++                print("Nenhum login com essa origem na coleção Hermes", file=sys.stderr)
 +                sys.exit(SEM_LOGIN_DOMINIO)
 +            if len(items) > 1:
-+                print(f"Encontrados {len(items)} logins de loja para o domínio. Solicite o UUID.", file=sys.stderr)
++                print(f"Encontrados {len(items)} logins com essa origem; nenhum foi usado.", file=sys.stderr)
 +                sys.exit(LOGIN_DOMINIO_AMBIGUO)
 +            matches = items
          if args.buscar is not None:
@@ -80,7 +86,7 @@
          if not items and args.item and not item_id and query.strip():
              candidates = buscar_por_nome(query)
              if candidates:
-@@ -123,7 +158,14 @@
+@@ -123,7 +164,14 @@
          if len(items) > 1:
              sys.exit(f"Encontrados {len(items)} logins com esse nome. Solicite o UUID.")
          if args.campo:
@@ -96,7 +102,7 @@
              if not isinstance(value, str) or not value:
                  sys.exit("Campo solicitado vazio")
              result = subprocess.run(command, input=value.encode(), env=consumer_env,
-@@ -131,7 +173,7 @@
+@@ -131,7 +179,7 @@
              if result.returncode:
                  sys.exit("Comando consumidor falhou")
              print("Comando consumidor concluído")

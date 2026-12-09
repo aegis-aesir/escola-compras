@@ -21,6 +21,19 @@ class StoreDomainTest(unittest.TestCase):
             with self.subTest(url=url):
                 self.assertIsNone(domain(url, stores))
 
+    def test_same_origin_is_exact(self):
+        same = login_mod["same_origin"]
+        for url in ("https://tecmasternet.com/conta", "https://TecMasterNet.com:443/", "https://tecmasternet.com./x"):
+            with self.subTest(url=url):
+                self.assertTrue(same(url, "tecmasternet.com"))
+        for url in ("https://www.tecmasternet.com/", "http://tecmasternet.com/", "https://tecmasternet.com:8443/",
+                    "https://u:p@tecmasternet.com/", "https://tecmasternet.com.br/", "https://com/",
+                    "https://[::1/", ""):
+            with self.subTest(url=url):
+                self.assertFalse(same(url, "tecmasternet.com"))
+        self.assertFalse(same("https://www.tecmasternet.com/", "tecmasternet.com"))
+        self.assertFalse(same("https://tecmasternet.com/", ""))
+
     def test_outside_allowlist_is_refused_without_browser(self):
         login = login_mod["StoreLogin"]("http://127.0.0.1:9", None, ("loja.test",))
         self.assertEqual(login("https://outra.test/p"), "login_refused_origin")

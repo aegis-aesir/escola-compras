@@ -56,6 +56,9 @@ existente `open/blocked` da loja e a mensagem em português no motivo da pesquis
 
 ### `check --dominio` (proposta, não instalada)
 
+> Substituído na fase 3 (commit e93e2a8, decisão do Victor): a escolha agora é pela **origem exata** — ver seção 8.
+> O texto abaixo descreve a versão da fase 2 e fica só como histórico.
+
 `--dominio <host>`: entre os logins da organização (coleção Hermes), não excluídos, tipo Login, com nome iniciando
 por "Loja ·", casa o host pedido com o host de alguma URI **https** do item (exato ou subdomínio: o item
 `https://loja.com.br` cobre `www.loja.com.br`, não o contrário). Nenhum → saída **3**; mais de um → saída **4**
@@ -243,3 +246,59 @@ Autorização do Victor repassada pelo coordenador: piloto real no Chrome 9322 e
    sobre os arquivos atuais da `main`, sem `pesquisa-adaptativa` (precisa de variante e testes próprios).
 4. Piloto em `/opt/ceea-hermes-piloto` com `VAULT_COMMAND` apontando para um `run-piloto` que chama o `check`
    novo, via `systemd-run` com as mesmas propriedades da unidade.
+
+## 8. Fase 3 retomada — etapas 1 e 2 (07/12/2026)
+
+O Victor respondeu SIM às três decisões. Só as etapas 1 e 2 foram feitas; a publicação (pesquisador + ponte +
+Site) fica com o coordenador.
+
+### Etapa 1 — cofre pela origem exata (commit e93e2a8)
+
+- `check --dominio <host>`: entre os logins da organização (tipo Login, não excluídos), escolhe o item que tem uma
+  URI cuja origem é exatamente `https://<host>` (porta 443 implícita ou explícita; caminho ignorado). **O nome do
+  item não importa.** Subdomínio, domínio pai, `http`, outra porta, URI sem esquema, item pessoal (sem organização)
+  e nota segura não casam. Nenhum → saída 3 (`login_no_credential`); mais de um → saída 4
+  (`login_ambiguous_credential`, nada é preenchido).
+- `store_login.py`: o host usado no cofre é o da página de login aberta (não o domínio da lista). A página, o
+  `action` do formulário e o `formaction` do botão precisam ter **a mesma origem exata** (https, mesmo host, porta
+  443, sem usuário na URL); senão `login_refused_origin`. O preenchedor confere a origem de novo antes de digitar.
+  A navegação antes e depois do login continua limitada às lojas da lista.
+- Testes: `integrations/hermes` 53 OK com Chrome (`OK (skipped=11)` sem Chrome); `test_check_dominio.py` 9 OK.
+  Avisos `ResourceWarning` só em `test_browser_check.py` (anterior, vindo da `pesquisa-adaptativa`).
+- Cofre real: `run-piloto --dominio tecmasternet.com --campo login` com um consumidor que só confere "não vazio"
+  → rc 0 (o item `tecmasternet.com` casou pela URI; valor nunca lido nem impresso).
+
+### Etapa 2 — piloto real (CT 104, sem tocar a produção)
+
+Montagem: `/opt/ceea-hermes-piloto` (cópia da branch com `model = "gpt-6.2-astra"` preservado;
+`VAULT_COMMAND` → `vw/run-piloto`, cópia do `run` que chama `vw/check-piloto`). `rodar <executor|login> <rótulo>`
+usa `systemd-run` com as mesmas propriedades da unidade `ceea-pesquisa@` (User=agente, NoNewPrivileges,
+PrivateTmp, UMask=0077, RuntimeMaxSec=535, credencial TinyFish, CDP 9322) e `CEEA_LOGIN_SOB_DEMANDA=1`.
+`/opt/hermes-vw/check` não foi trocado. Pedidos fictícios direto no executor; nenhum registro do Site.
+`abrir-hermes` chamado uma vez (22:06:55 UTC, rc 0); 9322 respondeu Chrome/158.
+
+| Cenário | Loja / página | Código | Preço |
+|---|---|---|---|
+| 1 — loja com login | Tecmasternet, toner HP Q2612A compatível Profit (página do produto) | `login_not_needed` | R$ 39,00 (3x R$ 13,00) / Pix R$ 35,88, fora de estoque |
+| 1 — página da conta | `https://tecmasternet.com/minhaconta/` | `login_blocked_captcha_2fa` (reCAPTCHA no formulário) | — |
+| 2 — preço público | Truedata, Mini Teclado Multimídia USB Slim Leon K-10 | `login_not_needed` | R$ 69,90 cartão / R$ 62,91 Pix |
+| 3 — sem credencial | `https://www.truedata.com.br/account/login/` | `login_no_credential` | — (pesquisa segue; o produto da mesma loja saiu com preço no cenário 2) |
+
+- Cenário 1 **não deu `login_ok`/`session_reused`**: a Tecmasternet mostra preço sem login e o formulário de
+  login tem reCAPTCHA, então o código para antes do cofre (correto pela regra). Nenhuma loja da lista esconde preço
+  (conferido com curl: infostore, truedata, lojasqueiroz, cocil, disbralam, tecmasternet). Disbralam também tem
+  reCAPTCHA no login.
+- Tentativa intermediária do cenário 3 em `https://www.infostore.com.br/minha-conta/` → `login_failed`
+  (diagnóstico sem cofre: `/account` redireciona a `/login`, tela de login em JavaScript sem campo de senha
+  clássico). Cocil `/my-account/login` idem. Ambas ficam como "login não suportado"; a pesquisa pública segue.
+- Varredura do segredo (consumidor do próprio cofre, só contagens): journal das unidades `ceea-piloto-*`, journal
+  geral desde 21:00, arquivos do piloto, saídas JSON dos cenários, listagem de `/tmp`, e o `git log -p` da branch
+  → **0 ocorrências** de senha e de usuário. Por desenho, a senha só passa por pipe (cofre → preenchedor →
+  `Input.insertText`); argv do preenchedor tem só `--ws` e `--dominio`.
+- Fim: abas do Chrome iguais às de antes (só as do Victor/extensões); nenhuma unidade `ceea-piloto-*` nem processo
+  restante. Ficam em `/opt/ceea-hermes-piloto` os arquivos do piloto e `diag-login.py` (diagnóstico sem cofre).
+
+**Resultado: piloto NÃO PASSOU** pelo critério combinado (cenário 1 sem `login_ok`/`session_reused`). Não é
+defeito de código: falta uma loja real que exija login sem CAPTCHA. Caminhos: o Victor entra manualmente na
+Tecmasternet no Chrome de pesquisa e repetimos o cenário 1 esperando `session_reused`, ou indicar outra loja com
+preço só para cliente logado.

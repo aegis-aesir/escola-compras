@@ -29,6 +29,7 @@ LOGIN_OK = "login_ok"
 LOGIN_NO_CREDENTIAL = "login_no_credential"
 LOGIN_BLOCKED = "login_blocked_captcha_2fa"
 LOGIN_REFUSED_ORIGIN = "login_refused_origin"
+LOGIN_AMBIGUOUS = "login_ambiguous_credential"
 LOGIN_FAILED = "login_failed"
 MESSAGES = {
     LOGIN_NOT_NEEDED: "login não necessário",
@@ -37,6 +38,7 @@ MESSAGES = {
     LOGIN_NO_CREDENTIAL: "login necessário, sem credencial",
     LOGIN_BLOCKED: "login bloqueado (captcha/2FA)",
     LOGIN_REFUSED_ORIGIN: "login recusado: origem ou destino do formulário fora da loja cadastrada",
+    LOGIN_AMBIGUOUS: "login com mais de uma credencial no cofre para a loja; nenhuma usada",
     LOGIN_FAILED: "login não concluído",
 }
 # Depois destes, o preço pode ser lido de novo; os demais encerram a loja e a pesquisa segue.
@@ -61,6 +63,17 @@ def store_domain(url, allowed):
     if parsed.scheme != "https" or parsed.username or parsed.password or port not in (None, 443) or not host:
         return None
     return next((d for d in allowed if host == d or host.endswith("." + d)), None)
+
+
+def same_origin(url, host):
+    """True só para a origem exata https://<host> (porta padrão, sem usuário/senha na URL)."""
+    try:
+        parsed = urlsplit(url)
+        port = parsed.port
+    except ValueError:
+        return False
+    return (parsed.scheme == "https" and not parsed.username and not parsed.password and port in (None, 443)
+            and bool(host) and (parsed.hostname or "").lower().rstrip(".") == host)
 
 
 # Sinais da página, sem devolver texto da página nem valor de campo. Marca os campos de login com
@@ -324,22 +337,26 @@ class StoreLogin:
         state = self._signals(page, mark=True)
         if not (state["password"] and state["user"] and state["form"]):
             return LOGIN_FAILED
+        # Origem exata da página de login: o formulário e o botão precisam enviar para ela mesma, e o
+        # cofre só entrega o login cuja URI tem essa origem.
+        if not _same_store(state["href"], domain):
+            return LOGIN_REFUSED_ORIGIN
+        host = (urlsplit(state["href"]).hostname or "").lower().rstrip(".")
         for target in (state["href"], state["action"], state["submitAction"] or state["action"]):
-            if not target or not _same_store(target, domain):
+            if not target or not same_origin(target, host):
                 return LOGIN_REFUSED_ORIGIN
         if state["method"] != "post":
             # GET colocaria a senha na URL (histórico, logs do servidor).
             return LOGIN_REFUSED_ORIGIN
-        host = urlsplit(state["href"]).hostname
         filler = [self.python, "-I", str(Path(__file__).resolve()), "--preencher", "--ws", ws_url,
-                  "--dominio", domain]
+                  "--dominio", host]
         outcome = self.credentials.fill(host, filler)
         if outcome != "ok":
             self._clear(page)
-            return LOGIN_NO_CREDENTIAL if outcome == "no_credential" else LOGIN_FAILED
+            return {"no_credential": LOGIN_NO_CREDENTIAL, "ambiguous": LOGIN_AMBIGUOUS}.get(outcome, LOGIN_FAILED)
         after = self._signals(page)
-        if not (_same_store(after["href"], domain) and after["action"] and _same_store(after["action"], domain)
-                and (not after["submitAction"] or _same_store(after["submitAction"], domain))):
+        if not (same_origin(after["href"], host) and after["action"] and same_origin(after["action"], host)
+                and (not after["submitAction"] or same_origin(after["submitAction"], host))):
             self._clear(page)
             return LOGIN_REFUSED_ORIGIN
         page.evaluate("window.__ceeaOld = true")
@@ -371,7 +388,7 @@ class StoreLogin:
             pass
 
 
-def _fill(ws_url, domain, secret):
+def _fill(ws_url, host, secret):
     """Processo preenchedor: recebe 'usuário\\0senha' pela entrada padrão e digita via Input.insertText."""
     user, sep, password = secret.partition("\0")
     if not sep or not user or not password:
@@ -386,7 +403,7 @@ def _fill(ws_url, domain, secret):
                 "functionDeclaration": TARGET, "objectId": found["result"]["objectId"],
                 "arguments": [{"value": role}], "returnByValue": True})
             data = json.loads(info.get("result", {}).get("value") or "null")
-            if not data or not all(_same_store(u, domain) for u in
+            if not data or not all(same_origin(u, host) for u in
                                    (data["href"], data["action"], data["submitAction"] or data["action"])):
                 return 1
             page.evaluate(f"""(() => {{ const el = document.querySelector('[data-ceea-login="{role}"]');
