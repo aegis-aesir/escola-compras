@@ -31,4 +31,16 @@ assert.throws(()=>transition(returnedToAdmin,{action:'budget_management',submitT
 const response='Quantidades e abrangência conferidas com os registros das turmas';
 const resent=transition(returnedToAdmin,{action:'budget_management',submitToGeneral:true,generalReturnResponse:response,data:returnedToAdmin.management},admin,[],settings,'2026-11-10T16:00:00.000Z').data;
 assert.equal(resent.status,'general_review');assert.equal(resent.generalReturn,undefined);assert.equal(resent.generalReturnHistory.length,1);assert.equal(resent.generalReturnHistory[0].reason,pendingReason);assert.equal(resent.generalReturnHistory[0].response,response);assert.equal(resent.generalReturnHistory[0].resolvedBy,admin.name);assert.equal(resent.generalReturnHistory[0].resolvedAt,'2026-11-10T16:00:00.000Z');
+// Salvar a conferência com a resposta resolve a pendência da DG e leva o pedido à etapa de estimativa, sem enviar à DG.
+const savedWithResponse=transition(returnedToAdmin,{action:'budget_management',generalReturnResponse:response,data:returnedToAdmin.management},admin,[],settings,'2026-11-10T15:00:00.000Z');
+assert.equal(savedWithResponse.data.status,'admin_review','salvar a conferência não encaminha à DG');
+assert.equal(savedWithResponse.data.generalReturn,undefined,'a pendência respondida deixa de bloquear');
+assert.equal(savedWithResponse.data.generalReturnHistory.length,1);assert.equal(savedWithResponse.data.generalReturnHistory[0].response,response);assert.equal(savedWithResponse.data.generalReturnHistory[0].resolvedBy,admin.name);assert.equal(savedWithResponse.data.generalReturnHistory[0].resolvedAt,'2026-11-10T15:00:00.000Z');
+assert.deepEqual(savedWithResponse.data.estimate,returnedToAdmin.estimate,'a estimativa é mantida para conferência');
+assert.match(savedWithResponse.action,/pendência da Diretoria Geral respondida/i);
+const resentAfterSave=transition(savedWithResponse.data,{action:'budget_management',submitToGeneral:true,data:savedWithResponse.data.management},admin,[],settings,'2026-11-10T16:00:00.000Z').data;
+assert.equal(resentAfterSave.status,'general_review','após responder, o envio à DG não pede nova resposta');assert.equal(resentAfterSave.generalReturnHistory.length,1);
+const savedWithoutResponse=transition(returnedToAdmin,{action:'budget_management',data:returnedToAdmin.management},admin,[],settings,now).data;
+assert.equal(savedWithoutResponse.generalReturn.reason,pendingReason,'salvar sem resposta mantém a pendência aberta');
+assert.throws(()=>transition(returnedToAdmin,{action:'budget_management',generalReturnResponse:response,data:{...returnedToAdmin.management,additionalDataStatus:'Complementação necessária',reviewNotes:'Falta especificar'}},admin,[],settings,now),/complementação|devolva/i,'responder exige conferência completa');
 console.log('PASS: structured decisions, effective partial scope, return/defer/resume, no approval reuse and scoped form privacy.');
