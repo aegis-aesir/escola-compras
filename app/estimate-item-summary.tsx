@@ -50,7 +50,8 @@ export function EstimateItemSummary({request,estimate,jobs,admin}:{request:Purch
       const discount=product?.lineDiscount??(product?.unitDiscount??0)*item.quantity;
       const waiting=job?.state==='queued'||job?.state==='running';
       const diagnostic=job?.researchEvents?.filter(e=>e.stage!=='execution'&&['blocked','timeout','incompatible','empty','not_shown','failed','unavailable','unconfirmed'].includes(e.code)).at(-1);
-      const reason=price==null&&!waiting&&diagnostic?(diagnostic.store?diagnostic.store+' · ':'')+researchCodeLabels[diagnostic.code]:undefined;
+      const occurrence=diagnostic&&(diagnostic.store?diagnostic.store+' · ':'')+researchCodeLabels[diagnostic.code];
+      const reason=waiting?undefined:price==null?(product?.reason||job?.analysisReason||job?.error||occurrence):product?.origin==='to_check'?product.reason:undefined;
       const direction=(product?.searchRevision||price==null)&&waiting
         ?job?.state==='queued'&&job.attempts>0?'Nova tentativa prevista para '+manaus(job.nextAttemptAt)+'.':'Aguardar a pesquisa do Hermes.'
         :product?.origin==='to_check'||toCheck?'Conferir se a oferta atende aos requisitos.'
@@ -68,7 +69,7 @@ export function EstimateItemSummary({request,estimate,jobs,admin}:{request:Purch
         {product?.value!=null&&<Source line={product}/>}
         {!product&&reference&&job?.priceEvidence&&<p className="estimate-source">{job.priceEvidence.title} · {job.researchedAt&&manaus(job.researchedAt)} · {toCheck?'A conferir':'Pesquisado'}</p>}
         {freight&&freight.value!=null&&<small>Frete · {origin[freight.origin]}{freight.sourceName&&' · '+freight.sourceName}{freight.researchedOn&&' · '+freight.researchedOn.split('-').reverse().join('/')}</small>}
-        {admin&&reason&&<p>Última ocorrência registrada: {reason}.</p>}
+        {admin&&reason&&<p>{reason}</p>}
         {direction&&<p>{direction}</p>}
         {admin&&<details><summary>Detalhes da pesquisa · {item.name}</summary>
           {history.length?history.map(j=><JobDetails key={j.id} current={isCurrentEstimateJob(request,j)} job={j}/>):<p>Detalhamento por loja indisponível nesta pesquisa.</p>}

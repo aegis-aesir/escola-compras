@@ -145,10 +145,12 @@ def research_pass(data, decide, search, extract, analyze, browser_search=None, c
                 if not page.get("text"):
                     issue = page.get("diagnostic")
                     observe("price" if issue=="no_price" else "open",
-                            {"blocked":"blocked","no_price":"not_shown"}.get(issue,"unconfirmed"),store)
+                            {"blocked":"blocked","no_price":"not_shown","unavailable":"unavailable"}.get(issue,"unconfirmed"),store)
                     return None,page.get("browserIssue") or "Página sem conteúdo disponível.",False
                 evidence={"url":url,"title":(page.get("title") or rows[url]["title"] or urlsplit(url).hostname)[:300],
                           "text":page["text"][:3500],"origin":"public"}
+                if page.get("reader") == "cocil-dom":
+                    evidence["reader"] = page["reader"]
                 observe("open","found",store)
                 stage = "validation"
                 answer=analyze({**context,"op":"analyze","pages":[dict(evidence)]})

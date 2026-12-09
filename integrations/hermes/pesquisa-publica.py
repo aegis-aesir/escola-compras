@@ -123,6 +123,11 @@ def execute(data, provider=None):
         url = data["url"]
         if not isinstance(url,str) or len(url)>4096 or urlsplit(url).scheme not in ("https","http"):
             raise ValueError("URL inválida")
+        store = run_path(str(Path(__file__).with_name("store_browser.py")))
+        # O Markdown da Cocil pode conter preços de economia e de outras variantes.
+        if store["_in_stores"](url, ("cocil.com.br",)):
+            from tools.browser_use_cli import browser_exec
+            return store["read_cocil_offer"](url, browser_exec)
         rows = (provider.extract([url], format="markdown") if provider
                 else json.loads(asyncio.run(web_extract_tool([url], "markdown", 16000))).get("results", []))
         amazon = run_path(str(Path(__file__).with_name("amazon_browser.py")))
@@ -131,7 +136,6 @@ def execute(data, provider=None):
             from tools.browser_use_cli import browser_exec
             return amazon["read_offer"](url, browser_exec)
         failed = not rows or rows[0].get("error") or not content
-        store = run_path(str(Path(__file__).with_name("store_browser.py")))
         # Login sob demanda: desligado por padrão; só lojas cadastradas e só quando falta preço.
         login = None
         if os.environ.get("CEEA_LOGIN_SOB_DEMANDA") == "1" and store["_in_stores"](url, store["STORES"]) \

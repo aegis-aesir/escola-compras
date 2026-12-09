@@ -52,6 +52,51 @@ def _in_stores(url, stores):
             any(host == store or host.endswith("." + store) for store in stores))
 
 
+def read_cocil_offer(url, browse):
+    if not _in_stores(url, ("cocil.com.br",)):
+        return {}
+    parsed = urlsplit(url)
+    expected = (f"https://{parsed.netloc}", parsed.path, f"?{parsed.query}" if parsed.query else "")
+    js = """(() => {
+      const [origin, path, query] = EXPECTED;
+      if (location.origin !== origin || location.pathname !== path || location.search !== query) return {};
+      const product = document.querySelector('#page-product .pageProduct-main .pageProduct-info');
+      const title = product?.querySelector('h1.pageProduct-name')?.innerText.trim();
+      if (!title) return {};
+      const price = product.querySelector('.PrecoPrincipal > [data-app="product.price"]');
+      const currency = price?.parentElement.querySelector(':scope > abbr.currency')?.innerText.trim();
+      const value = price?.innerText.trim();
+      if (currency !== 'R$' || !price.getClientRects().length ||
+          getComputedStyle(price).visibility !== 'visible' ||
+          !/^(?:[1-9]\\d{0,2}(?:\\.\\d{3})+|\\d+),\\d{2}$/.test(value) ||
+          !/[1-9]/.test(value)) return {title};
+      return {title, text: title + '\\n' + currency + ' ' + value};
+    })()""".replace("EXPECTED", json.dumps(expected))
+    expression = "JSON.stringify(" + js + ")"
+    script = f"""import json, time
+new_tab({url!r})
+wait_for_load()
+for attempt in range(5):
+    page = json.loads(js({expression!r}))
+    if page.get('text') or attempt == 4:
+        break
+    time.sleep(0.5)
+print(json.dumps(page, ensure_ascii=False, separators=(',', ':')))
+"""
+    session = "ceea-cocil-" + hashlib.sha256(url.encode()).hexdigest()[:12]
+    result = json.loads(browse(script, session=session, task_id=session, timeout_s=30))
+    if result.get("success"):
+        for line in reversed(result.get("output", "").splitlines()):
+            start = line.find('{"title":')
+            if start >= 0:
+                page = json.loads(line[start:])
+                if page.get("text"):
+                    return {**page, "reader": "cocil-dom"}
+                return {"diagnostic": "no_price",
+                        "browserIssue": "A Cocil não exibiu o preço principal desta oferta na página pública."}
+    return {"diagnostic": "unavailable", "browserIssue": "Não foi possível abrir a ficha pública da Cocil."}
+
+
 def _read(url, browse, stores):
     parsed = urlsplit(url)
     host = (parsed.hostname or "").lower()

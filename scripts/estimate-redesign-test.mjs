@@ -38,6 +38,10 @@ for(const role of ['geral','financeiro','solicitante']){
 }
 const missing=page({...req,estimate:{...estimate,lines:estimate.lines.map(l=>({...l,origin:'pending',value:null}))}},'admin');
 assert.match(missing,/Total parcial da estimativa<\/small><strong>Não informado/);
+const noPriceReason='A Cocil não exibiu o preço principal desta oferta na página pública.';
+const noPriceRequest={...req,estimate:{...estimate,lines:[{...estimate.lines[0],origin:'pending',value:null,reason:noPriceReason}]}};
+assert.ok(page(noPriceRequest,'admin',[job]).includes(noPriceReason));
+assert.ok(!page(noPriceRequest,'financeiro',[job]).includes(noPriceReason));
 const legacy=page({...req,form:undefined,estimate:{...estimate,lines:undefined,freightKnown:false,freight:0,references:[entry]}},'admin');
 assert.ok(legacy.includes('Total parcial da estimativa'));assert.match(legacy,/Frete para [\s\S]*?<dd>Não informado<\/dd>/);assert.ok(legacy.includes('Detalhamento por loja indisponível'));
 const month=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Manaus'}).format(new Date()).slice(0,7);
