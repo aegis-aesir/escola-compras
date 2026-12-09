@@ -32,14 +32,7 @@ export function budgetTransition(old:Purchase,b:any,me:{role:Member['role'];name
       ensureAdministrativeReview(data);
       if(old.generalReturn){
         if(typeof b.generalReturnResponse!=='string'||!b.generalReturnResponse.trim())throw new FlowError('Informe a resposta à pendência da Diretoria Geral.');
-        const response=reasonSchema.parse(b.generalReturnResponse);
-        let resolved=false;
-        data.generalReturnHistory=(old.generalReturnHistory||[]).map(entry=>{
-          if(resolved||entry.at!==old.generalReturn!.at||entry.actor!==old.generalReturn!.actor||entry.response)return entry;
-          resolved=true;return {...entry,response,resolvedBy:me.name,resolvedAt:now};
-        });
-        if(!resolved)data.generalReturnHistory.push({...old.generalReturn,response,resolvedBy:me.name,resolvedAt:now,previousAdminReview:old.adminReview});
-        delete data.generalReturn;
+        resolveGeneralReturn(old,data,b.generalReturnResponse,me.name,now);
       }
       data.adminReview=`${String(m.recommendation)}. Prioridade validada: ${String(m.validatedPriority)}.`;
       data.status='general_review';
@@ -49,6 +42,12 @@ export function budgetTransition(old:Purchase,b:any,me:{role:Member['role'];name
       ensureAdministrativeReview(data);
       data.adminReview=`${String(m.recommendation)}. Prioridade validada: ${String(m.validatedPriority)}.`;
       return {data,action:'Análise administrativa revisada durante a aprovação da Diretoria Geral: '+data.adminReview};
+    }
+    if(old.generalReturn&&old.status==='admin_review'&&typeof b.generalReturnResponse==='string'&&b.generalReturnResponse.trim()){
+      // Conferência retificada: a resposta resolve a pendência e o pedido segue para a conferência da estimativa, sem ir à DG.
+      ensureAdministrativeReview(data);
+      resolveGeneralReturn(old,data,b.generalReturnResponse,me.name,now);
+      return {data,action:'Conferência retificada; pendência da Diretoria Geral respondida. Confira a estimativa antes de reenviar.'};
     }
     return {data,action:'Controles administrativos e de execução atualizados'};
   }
@@ -131,6 +130,17 @@ export function needsQuantityReview(request:Purchase){
 function hasChangedQuantities(request:Purchase){
   return (request.originalScope?.items||request.items).some((item,index)=>
     (request.management?.['recommendedQuantity_'+index]??item.quantity)!==item.quantity);
+}
+
+function resolveGeneralReturn(old:Purchase,data:Purchase,rawResponse:string,actor:string,now:string){
+  const response=reasonSchema.parse(rawResponse),current=old.generalReturn!;
+  let resolved=false;
+  data.generalReturnHistory=(old.generalReturnHistory||[]).map(entry=>{
+    if(resolved||entry.at!==current.at||entry.actor!==current.actor||entry.response)return entry;
+    resolved=true;return {...entry,response,resolvedBy:actor,resolvedAt:now};
+  });
+  if(!resolved)data.generalReturnHistory.push({...current,response,resolvedBy:actor,resolvedAt:now,previousAdminReview:old.adminReview});
+  delete data.generalReturn;
 }
 
 export function hasPendingClarification(request:Purchase){
