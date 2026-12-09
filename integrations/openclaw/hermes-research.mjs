@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { isIPv4 } from 'node:net';
+import {isShoppingMerchantLink,shoppingCodes,shoppingOrigin,shoppingSite,shoppingTrace} from './shopping-trace.mjs';
 
 const keyDir = '/home/agente/.ssh/ceea-hermes';
 const operations = new Set(['search', 'extract', 'analyze', 'estimate_item']);
@@ -105,19 +106,24 @@ function traceQuery(query, words) {
   return text || undefined;
 }
 // Query and step travel only to a Site that announced researchTrace 'query-v1' (strict schema in older Sites).
-function traceEvents(events, sites, criteria, withQuery = false) {
+function traceEvents(events, sites, criteria, protocol) {
   if (!Array.isArray(events)) return [];
+  const withShopping = protocol === shoppingTrace && sites.includes(shoppingSite);
+  const withQuery = protocol === 'query-v1' || protocol === shoppingTrace;
   const words = withQuery ? criteriaWords(criteria) : new Set();
   const stages = new Set(['execution','search','open','validation','price','freight']);
   const codes = new Set(['started','found','empty','unavailable','blocked','timeout','incompatible','unconfirmed','not_shown','verified','failed','completed']);
   return events.slice(0,200).flatMap(event => {
-    if (!event || !stages.has(event.stage) || !codes.has(event.code) ||
+    const fromShopping = event?.origin === shoppingOrigin;
+    if (!event || (event.origin !== undefined && (!fromShopping || !withShopping)) ||
+        !stages.has(event.stage) || !(codes.has(event.code) || (fromShopping && shoppingCodes.includes(event.code))) ||
         !['exact','similar'].includes(event.round) || typeof event.at!=='string' ||
         !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(event.at) ||
         !Number.isFinite(Date.parse(event.at)) || (event.store!==undefined && !sites.includes(event.store))) return [];
     const query = event.stage === 'search' ? traceQuery(event.query, words) : undefined;
     const step = withQuery && event.stage === 'search' && ['initial','reformulated','category'].includes(event.step) ? event.step : undefined;
-    return [{stage:event.stage,code:event.code,round:event.round,at:event.at,...(event.store?{store:event.store}:{}),
+    const url = fromShopping && event.code !== 'unsafe_destination' && isShoppingMerchantLink(event.url,event.store) ? event.url : undefined;
+    return [{...(fromShopping?{origin:shoppingOrigin}:{}),...(url?{url}:{}),stage:event.stage,code:event.code,round:event.round,at:event.at,...(event.store?{store:event.store}:{}),
       ...(query?{query}:{}),...(step?{step}:{})}];
   });
 }
@@ -134,7 +140,7 @@ export async function transportEstimate(config, job, run) {
       typeof response.analysisReason !== 'string' || !response.analysisReason.trim() || response.analysisReason.length > 800) {
     throw new Error('Resposta Hermes incompatível.');
   }
-  const researchEvents=traceEvents(response.researchEvents,job.researchCriteria?.authorizedSites??[],job.researchCriteria,job.researchTrace==='query-v1');
+  const researchEvents=traceEvents(response.researchEvents,job.researchCriteria?.authorizedSites??[],job.researchCriteria,job.researchTrace);
   if(response.retryableFailure===true){
     if(response.offers.length || response.candidates.length)throw new Error('Resposta Hermes incompatível.');
     return {jobId:job.id,leaseToken:job.leaseToken,outcome:'error',researchEvents,

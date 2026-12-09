@@ -7,12 +7,14 @@ import { runOnce, startBridgeHeartbeat } from './runner.mjs';
 const estimateJobs = new Set(['estimate_search', 'local_supplier_search', 'national_search']);
 const operations = new Set(['search', 'extract', 'analyze', 'estimate_item']);
 const runHelper = promisify(execFile);
+const check = process.argv[2] === '--check';
+const helper = check && process.argv[3] ? process.argv[3] : '/opt/ceea-hermes/solicitar.py';
 
 function callOperational(_transport, request) {
   if (!operations.has(request.op)) throw new Error('Operação fora do escopo da estimativa.');
   const input = JSON.stringify(request) + '\n';
   if (Buffer.byteLength(input) > 24000) throw new Error('Entrada excessiva para a estimativa.');
-  const execution = runHelper('/opt/ceea-hermes/solicitar.py', [], {
+  const execution = runHelper(helper, [], {
     timeout: request.op === 'estimate_item' ? 555000 : request.op === 'search' ? 45000 : 160000,
     maxBuffer: 256 * 1024,
     env: { PATH: '/usr/bin:/bin' },
@@ -23,21 +25,22 @@ function callOperational(_transport, request) {
 }
 
 const config = {
-  ...bridgeConfig({
+  ...(check ? {} : bridgeConfig({
     ESTRELAS_SITE_URL: process.env.ESTRELAS_SITE_URL,
     INTEGRATION_SECRET: process.env.INTEGRATION_SECRET,
     ESTRELAS_SITES_SERVICE_TOKEN: process.env.ESTRELAS_SITES_SERVICE_TOKEN,
-  }),
+  })),
   hermesResearch: {},
   contactsSync: false,
 };
 
+const offlineFetch = () => { throw new Error('Conexões com o Site estão desativadas no modo de checagem.'); };
 const execute = job => {
   if (!estimateJobs.has(job.type)) throw new Error('Tarefa fora do escopo da estimativa.');
-  return executeJob(config, job, fetch, undefined, callOperational);
+  return executeJob(config, job, check ? offlineFetch : fetch, undefined, callOperational);
 };
 
-if (process.argv[2] === '--check') {
+if (check) {
   let input = '';
   for await (const chunk of process.stdin) input += chunk;
   const job = JSON.parse(input);

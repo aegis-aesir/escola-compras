@@ -31,12 +31,12 @@ from tools.web_tools import web_search_tool, web_extract_tool
 match = run_path(str(Path(__file__).with_name("product_match.py")))
 
 
-def decide(prompt, payload):
+def decide(prompt, payload, timeout=120):
     from agent.auxiliary_client import call_llm
     model = "gpt-6.2-sol"
     route = {}
     completion = call_llm(
-        provider="openai-codex", model=model, tools=[], timeout=120, route_info=route,
+        provider="openai-codex", model=model, tools=[], timeout=timeout, route_info=route,
         messages=[{"role":"system","content":prompt},
                   {"role":"user","content":json.dumps(payload, ensure_ascii=False)}],
     )
@@ -65,7 +65,7 @@ def item_provider():
     return TinyFishWebSearchProvider()
 
 
-def execute(data, provider=None):
+def execute(data, provider=None, public_only=False):
     if data.get("op") == "estimate_item":
         research = run_path(str(Path(__file__).with_name("item_research.py")))["research"]
         from tools.browser_use_cli import browser_exec
@@ -74,11 +74,17 @@ def execute(data, provider=None):
             response = google["google_search"]({**data, "query":query}, 8, decide, browser_exec, planned=True)
             return response
         catalog = run_path(str(Path(__file__).with_name("catalog_search.py")))["search_catalog"]
+        def shopping_search(*args):
+            shopping = run_path(str(Path(__file__).with_name("shopping_discovery.py")))
+            return shopping["search_shopping"](*args, search=shopping["discover"], open_page=shopping["open_merchant"])
         provider = item_provider()
+        shopping_selected = "google-shopping" in ((data.get("researchCriteria") or {}).get("authorizedSites") or [])
         return research(data, decide,
                         lambda query: execute({"op":"search","query":query,"count":5}, provider)["results"],
-                        lambda url: execute({"op":"extract","url":url}, provider), execute, browser_search,
-                        lambda domain, terms, explore=True: catalog(domain, terms, browser_exec, decide if explore else None))
+                        lambda url: execute({"op":"extract","url":url}, provider, public_only=shopping_selected),
+                        execute, browser_search,
+                        lambda domain, terms, explore=True: catalog(domain, terms, browser_exec, decide if explore else None),
+                        shopping_search)
     if data.get("op") == "analyze":
         required = ("item","pages")
         optional = ("researchCriteria","researchItem","freightSimulation")
@@ -99,7 +105,13 @@ def execute(data, provider=None):
         content = json.dumps(payload,ensure_ascii=False)
         if len(content)+2*len(prompt)>27000:
             return {"status":"needs_review","reason":"Texto excede o limite de análise desta execução."}
-        answer = decide(prompt, payload)
+        if pages[0].get("reader") == "shopping-public":
+            prompt += ("\nNesta ficha pública o preço é a segunda linha de text. Copie essa linha inteira em priceQuote. "
+                       "Para verified, prove no título o produto, a variante e a quantidade na embalagem. "
+                       "Se faltar embalagem ou houver outra cor, acabamento ou volume, deixe needs_review.")
+            answer = decide(prompt, payload, timeout=35)
+        else:
+            answer = decide(prompt, payload)
         if not isinstance(answer,dict) or answer.get("status") not in ("verified","to_check","needs_review"):
             raise ValueError("resposta de análise inválida")
         if answer["status"]!="needs_review" and answer.get("sourceUrl") not in {p["url"] for p in pages}:
@@ -138,7 +150,7 @@ def execute(data, provider=None):
         failed = not rows or rows[0].get("error") or not content
         # Login sob demanda: desligado por padrão; só lojas cadastradas e só quando falta preço.
         login = None
-        if os.environ.get("CEEA_LOGIN_SOB_DEMANDA") == "1" and store["_in_stores"](url, store["STORES"]) \
+        if not public_only and os.environ.get("CEEA_LOGIN_SOB_DEMANDA") == "1" and store["_in_stores"](url, store["STORES"]) \
                 and not store["has_price"](content):
             login = run_path(str(Path(__file__).with_name("store_login.py")))["make_login"](
                 os.environ.get("CEEA_LOGIN_CDP", "http://127.0.0.1:9322"))

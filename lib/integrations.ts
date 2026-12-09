@@ -1,3 +1,4 @@
+import {shoppingSite,shoppingTrace} from '../integrations/openclaw/shopping-trace.mjs';
 import {researchObservationSchema,sanitizeResearchObservation,type ResearchObservation} from '../app/research-events';
 import {basicDispenser,incompatibleDispenser,summarizeMarket,type MarketOffer} from '../app/estimate-market';
 import {classifyEvidence,classifyFreight,reviewCandidate} from '../integrations/openclaw/price-evidence.mjs';
@@ -441,6 +442,7 @@ export async function claimJob(db:D1Database,env:IntegrationEnv,now:string,canSe
       await update(db,j,{...j,state:'cancelled',updatedAt:now},j.requestId,'Sistema',internalMatch?'Busca externa cancelada: fornecedor compatível disponível no cadastro':'Tarefa cancelada após mudança da etapa ou categoria',now);continue;
     }
     if(j.researchCriteria&&researchProtocol!=='criteria-v1')continue;
+    if(j.researchCriteria?.authorizedSites?.includes(shoppingSite)&&estimateProtocol!=='hermes-item-v1')continue;
     if(j.type==='whatsapp_quote') {
       if(!test&&(!canSend||env.WHATSAPP_SEND_ENABLED!=='true')){trace('send_disabled');continue;}
       // A changed phone number requires a fresh human decision, never silent rerouting.
@@ -475,7 +477,7 @@ export async function claimJob(db:D1Database,env:IntegrationEnv,now:string,canSe
           if(!sectorSources.some(source=>source.url===url.href))sectorSources.push({url:url.href,supplier:ref.supplier});
           if(sectorSources.length===5)break;
         }
-        return {...next,version:j.version+1,estimateProtocol,researchTrace:'query-v1',freightSimulation,sectorSources};
+        return {...next,version:j.version+1,estimateProtocol,researchTrace:j.researchCriteria?.authorizedSites?.includes(shoppingSite)?shoppingTrace:'query-v1',freightSimulation,sectorSources};
       }
       return {...next,...(j.type==='estimate_search'&&j.item?{query:j.query+' menor preço'+(basicDispenser(j.item,j.researchCriteria)?' acionamento manual -automático -automatica -sensor':'')}:{}),version:j.version+1,...(freightSimulation&&j.item?{marketSearch:[j.researchCriteria?.searchName||j.item.name,basicDispenser(j.item,j.researchCriteria)?'manual -sensor':'','preço loja Manaus',...(isHygieneDispenser(j.item.name)?['('+hygieneStores.map(name=>'"'+name+'"').join(' OR ')+')']:[])].join(' ')}:{}),...(freightSimulation?{freightSimulation}:{})};}
     trace('cas_not_matched');
@@ -539,7 +541,7 @@ export async function completeJob(db:D1Database,input:unknown,now:string) {
   }
   if(j.type==='estimate_search'){
     const allowed=j.researchCriteria?.authorizedSites;
-    const events=(b.researchEvents??[]).filter(event=>!event.store||allowed?.includes(event.store)).map(event=>sanitizeResearchObservation(event,j.researchCriteria));
+    const events=(b.researchEvents??[]).filter(event=>!event.store||allowed?.includes(event.store)).map(event=>sanitizeResearchObservation(event,j.researchCriteria)).filter(event=>event!==undefined);
     next.researchEvents=appendResearchEvents(j,[...events,{stage:'execution',round:'system',at:now,
       code:next.state==='review'?'completed':'unavailable'}]);
   }

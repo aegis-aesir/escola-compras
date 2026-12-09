@@ -66,7 +66,7 @@ def unique_queries(queries):
     return out
 
 
-def research(data, decide, search, extract, analyze, browser_search=None, catalog_search=None):
+def research(data, decide, search, extract, analyze, browser_search=None, catalog_search=None, shopping=None):
     criteria = data.get("researchCriteria") or {}
     name = (criteria.get("searchName") or "").strip()
     minimum = (criteria.get("minimumRequirements") or "").strip()
@@ -78,7 +78,7 @@ def research(data, decide, search, extract, analyze, browser_search=None, catalo
         passes.append(("", True))
     results, errors, events = [], [], []
     lock = Lock()
-    def observe(stage, code, store=None, similar=False, query=None, step=None):
+    def observe(stage, code, store=None, similar=False, query=None, step=None, origin=None, url=None):
         with lock:
             if len(events) >= 200:
                 return
@@ -90,7 +90,12 @@ def research(data, decide, search, extract, analyze, browser_search=None, catalo
                 entry["query"] = query
             if step:
                 entry["step"] = step
+            if origin:
+                entry["origin"] = origin
+            if url:
+                entry["url"] = url
             events.append(entry)
+    shopping_deadline = monotonic() + 350
     for brand, similar in passes:
         item = {k: data["item"][k] for k in ("quantity","unit","category","subscription") if k in data["item"]}
         item.update(name=name, spec=minimum, brand=brand)
@@ -101,7 +106,7 @@ def research(data, decide, search, extract, analyze, browser_search=None, catalo
         try:
             results.append(research_pass({**data,"item":item,"researchItem":item,"researchCriteria":selected},
                                          decide, search, extract, analyze, browser_search, catalog_search, terms,
-                                         lambda stage,code,store=None,**extra: observe(stage,code,store,similar,**extra)))
+                                         lambda stage,code,store=None,**extra: observe(stage,code,store,similar,**extra), shopping, shopping_deadline))
         except Exception as exc:
             code = "timeout" if isinstance(exc,TimeoutError) else "unavailable" if isinstance(exc,(OSError,RuntimeError)) else "failed"
             observe("execution",code,similar=similar)
@@ -125,7 +130,7 @@ def research(data, decide, search, extract, analyze, browser_search=None, catalo
     return merged
 
 
-def research_pass(data, decide, search, extract, analyze, browser_search=None, catalog_search=None, terms=None, observe=lambda *args, **kwargs: None):
+def research_pass(data, decide, search, extract, analyze, browser_search=None, catalog_search=None, terms=None, observe=lambda *args, **kwargs: None, shopping=None, shopping_deadline=None):
     context = {k:data[k] for k in ("item","researchItem","researchCriteria","freightSimulation") if k in data}
     planning = dict(context)
     criteria = context.get("researchCriteria") or {}
@@ -215,8 +220,9 @@ def research_pass(data, decide, search, extract, analyze, browser_search=None, c
     catalog_domains = {d for route in routes.values() for group in route for d in group}
     rounds = routes[category]
     selected = criteria.get("authorizedSites")
-    if not isinstance(selected, list) or not selected or not all(isinstance(site,str) and site in catalog_domains | {"google","maps"} for site in selected):
+    if not isinstance(selected, list) or not selected or not all(isinstance(site,str) and site in catalog_domains | {"google","maps","google-shopping"} for site in selected):
         raise ValueError("Marque os sites autorizados nos critérios e refaça a pesquisa.")
+    use_shopping = "google-shopping" in selected
     allowed = set(selected) & catalog_domains
     if category == "tinta":
         allowed &= {"tecmasternet.com"}
@@ -260,7 +266,7 @@ def research_pass(data, decide, search, extract, analyze, browser_search=None, c
                               {**planning, "tentativa":attempt+1, "historico":reasons[-12:],
                                "fontes_encontradas":[p["url"] for p in offers]})
             except Exception:
-                if offers or candidates:
+                if offers or candidates or use_shopping:
                     break
                 raise
             queries = plan.get("queries")
@@ -366,7 +372,7 @@ def research_pass(data, decide, search, extract, analyze, browser_search=None, c
                 if domains and category != "tinta":
                     reasons.append("Catálogos indisponíveis: " + ", ".join(domains))
                     continue
-                if offers or candidates:
+                if offers or candidates or use_shopping:
                     break
                 raise RuntimeError("Ferramenta de pesquisa indisponível.")
             for index, group in enumerate([browser_rows,*groups]):
@@ -402,9 +408,24 @@ def research_pass(data, decide, search, extract, analyze, browser_search=None, c
         inspect_sources(rows, chosen)
         if len({p["store"] for p in offers if p["analysis"]["status"]=="verified"})>=2:
             break
-    if not discovery_succeeded and not read_attempts:
+    if use_shopping:
+        if shopping is None:
+            observe("search", "unavailable", origin="google_shopping")
+        elif shopping_deadline is not None and monotonic() > shopping_deadline:
+            observe("search", "timeout", origin="google_shopping")
+        else:
+            try:
+                additional = shopping(terms, allowed, context, analyze, observe,
+                                      {p["url"] for p in offers})
+            except Exception:
+                observe("search", "unavailable", origin="google_shopping")
+            else:
+                urls = {p["url"] for p in additional}
+                candidates = [page for page in candidates if page["url"] not in urls]
+                offers.extend(additional)
+    if not offers and not discovery_succeeded and not read_attempts:
         raise RuntimeError("Pesquisa indisponível nesta execução.")
-    if read_attempts and read_errors == read_attempts:
+    if not offers and read_attempts and read_errors == read_attempts:
         raise RuntimeError("Não foi possível ler as páginas ou concluir a análise no Hermes.")
     offers.sort(key=lambda p:p["analysis"]["status"]!="verified")
     by_store = {}

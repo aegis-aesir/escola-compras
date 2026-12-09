@@ -2,8 +2,8 @@ import {z} from 'zod';
 import type {Item,Purchase} from './model';
 import type {IntegrationJob} from './integration-model';
 
-export const researchSites = ['infostore.com.br','truedata.com.br','lojasqueiroz.com.br','cocil.com.br','tecmasternet.com','mercadolivre.com.br','amazon.com.br','maps','google','disbralam.com.br'] as const;
-export const researchSiteLabels = ['Infostore','Truedata','Queiroz','Cocil','Tecmasternet','Mercado Livre','Amazon','Google Maps','Google Search','Disbral'];
+export const researchSites = ['infostore.com.br','truedata.com.br','lojasqueiroz.com.br','cocil.com.br','tecmasternet.com','mercadolivre.com.br','amazon.com.br','maps','google','disbralam.com.br','google-shopping'] as const;
+export const researchSiteLabels = ['Infostore','Truedata','Queiroz','Cocil','Tecmasternet','Mercado Livre','Amazon','Google Maps','Google Search','Disbral','Google Shopping'];
 export const estimateCriteriaSchema=z.object({
  authorizedSites:z.array(z.enum(researchSites)).min(1,'Marque pelo menos um site autorizado.').optional(),
  searchName:z.string().trim().min(2).max(300),

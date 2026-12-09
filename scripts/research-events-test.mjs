@@ -83,5 +83,25 @@ try{
   assert.equal(JSON.stringify(json).includes(events[0].id),grants);
   assert.ok(!JSON.stringify(json).includes(secret));
  }
+ globalThis.redoTestUser=adm;
+ const shoppingCriteria={...criteria,authorizedSites:['amazon.com.br','google-shopping']};
+ const startShopping=await post({action:'research_item',id:'redo',version:(await read('redo')).version,itemIndex:0,criteria:shoppingCriteria});
+ assert.equal(startShopping.status,200,await startShopping.clone().text());
+ assert.equal(await claim(later(now,8)),null,'Shopping exige ponte Hermes');
+ const shoppingJob=await api.claimJob(db,{},later(now,8),false,'criteria-v1',undefined,'hermes-item-v1');
+ assert.equal(shoppingJob.researchTrace,'shopping-v1');
+ const origin='google_shopping';
+ const shoppingEvent={...observation,at:later(now,9),origin,stage:'validation',code:'different_volume',url:'https://www.amazon.com.br/dp/fixture'};
+ for(const url of ['https://www.amazon.com.br.evil.test/dp/fixture','https://www.amazon.com.br/dp/fixture?secret=TEST','https://www.amazon.com.br/checkout/fixture']){
+  await assert.rejects(()=>api.completeJob(db,{...noPrice(shoppingJob),researchEvents:[{...shoppingEvent,url}]},later(now,9)));
+ }
+ await api.completeJob(db,{...noPrice(shoppingJob),researchEvents:[
+  shoppingEvent,{...shoppingEvent,store:'cocil.com.br',url:'https://www.cocil.com.br/dp/fixture'},
+  {at:later(now,9),origin,round:'exact',stage:'search',code:'empty'},
+  {at:later(now,9),origin,round:'exact',stage:'search',code:'unavailable'},
+ ]},later(now,9));
+ const shoppingHistory=(await jobs()).find(j=>j.id===shoppingJob.id).researchEvents.filter(e=>e.origin===origin);
+ assert.deepEqual(shoppingHistory.map(e=>e.code),['different_volume','empty','unavailable']);
+ assert.equal(shoppingHistory[0].url,shoppingEvent.url);
  console.log('PASS: consulta e etapa da busca sanitizadas, falha parcial, tentativas numeradas, idempotência, revisão atrasada, sanitização e GET da API em cinco perfis.');
 }finally{await mf.dispose();delete globalThis.redoTestEnv;delete globalThis.redoTestUser}

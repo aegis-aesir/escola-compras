@@ -1,3 +1,28 @@
+# Google Shopping para estimativas — 09/12/2026
+
+Branch `t3/google-shopping-estimativa`, base `7aad051507e69608339d257beaa83ba40ebdebb1` (hotfix Cocil `2026.12.09.3`). O commit da entrega é o que acrescenta esta seção. Homologação local com ponte em modo de checagem e D1 temporário. Sem migração, publicação ou instalação nos CTs.
+
+- Master e ADM podem marcar **Google Shopping** por item, junto das lojas autorizadas. A pesquisa direta continua primeiro. O resultado de Shopping só entra após abrir e validar a ficha da loja. O cartão fornece apenas o link. Sem frete comprovado pela ficha, o leitor retorna `not_shown`, sem valor.
+- Os detalhes recolhíveis registram origem, loja e link seguro quando disponível, além do motivo de descarte. Registram também consulta sem resultados e fonte indisponível. A ponte e o Site filtram os eventos pela autorização do item. O Site anuncia `shopping-v1` apenas para a tarefa que usa a opção.
+- Arquivos compartilhados: critérios, resumo e eventos de estimativa em `app/`, fila em `lib/integrations.ts`, transporte Hermes em `integrations/openclaw/` e pesquisador em `integrations/hermes/`. A opção depende dos três componentes nesta versão.
+
+## Acesso e configuração
+
+O caminho atual de Google Search abre `https://www.google.com/search` e seleciona links de títulos da busca comum. A [Merchant API](https://developers.google.com/merchant/api/overview) é voltada ao catálogo do próprio lojista e o [Custom Search JSON API](https://developers.google.com/custom-search/v1/reference/rest/v1/cse/list) oferece páginas e imagens. Não foi encontrada API pública oficial que liste ofertas de terceiros da aba Shopping. Os [termos do Google](https://policies.google.com/terms?hl=pt-BR) restringem automação contrária às instruções de máquina, e o [robots.txt](https://www.google.com/robots.txt) bloqueia rotas de busca e de fichas do Shopping. Não houve consulta automatizada a essas rotas, contratação ou uso de chave de terceiros.
+
+Para habilitar dados reais, é necessário acesso programático autorizado aos resultados brasileiros do Google Shopping, com direito de reutilizar os links diretos dos lojistas. Se a fonte exigir licença, assinatura ou chave, a escola precisa ter esse acesso junto à fonte e configurar a credencial no conector aprovado, fora do projeto. A escola também precisa disponibilizar esse conector ao serviço Hermes por um socket Unix local com acesso restrito, apontado por `CEEA_SHOPPING_SOCKET`. O projeto não inclui provedor de coleta nem credencial. Sem o socket autorizado, a opção relata fonte indisponível.
+
+O contrato é uma mensagem JSON por linha. Pedido `{"source":"google_shopping","query":"…","market":"BR","limit":5}`. Resposta bem-sucedida `{"source":"google_shopping","status":"ok","results":[{"url":"https://loja-autorizada/produto"}]}`. Retornar lista vazia somente após consulta real bem-sucedida sem resultados. Em falhas, retornar erro ou fechar a conexão. Usar links diretos de produto; links intermediários, parâmetros de rastreamento e preços de cartão não integram a evidência.
+
+O leitor abre fichas HTTPS públicas, sem sessão de loja, login, carrinho, checkout, CEP ou contato. Remove parâmetros e fragmentos, verifica a loja autorizada e endereços públicos antes de cada conexão e restringe redirecionamentos à mesma loja. A validação exige oferta principal, produto/variante, unidade/embalagem e total literal em BRL. Alguns layouts podem omitir essa prova no HTML público; nesse caso o resultado é descartado, com motivo.
+
+## Validação
+
+- `node scripts/google-shopping-pilot-test.mjs` executou a ponte `--check` com o pesquisador isolado e um conector de fixture por socket local. A entrada da Glasu branco neve semibrilho 18 L trazia critérios, sem preço ou URL. A fixture confirmou R$ 389,90 na ficha fictícia e ignorou o valor do cartão. Descartou 3,6 L, marfim, branco gelo e preço em parcelas. Confirmou frete ausente, separação entre indisponibilidade e lista vazia e continuidade do catálogo direto.
+- `python3 -B -m unittest discover -s integrations/hermes` incluiu a regressão Cocil e os testes de destino privado, redirecionamento, preço relacionado e parcela. `node scripts/research-events-test.mjs` conferiu fila, armazenamento e autorização com D1 temporário. A interface foi verificada em `estimate-criteria-ui-test` e `estimate-redesign-test`. Também foram executados TypeScript, build, testes de fluxo, critérios e ponte/frete.
+- **Evidência real de loja**. A [ficha pública da Cocil](https://www.cocil.com.br/tintas-e-acessorios/glasurit-acrilico-semi-brilho/tinta-acrilica-glasurit-semibrilho-branco-neve-18l) mostrou Glasu branco neve semibrilho 18 L, R$ 389,90 e conteúdo da embalagem de 18 L em consulta direta. A leitura atual da loja e o [piloto do hotfix](VALIDACAO-COCIL-PRECO.md) não demonstram descoberta real pelo Shopping. A ficha pública não comprova de forma explícita a unidade comercial de uma lata nem frete para o CEP e a quantidade do pedido.
+- **Bloqueio do piloto real pelo Shopping**. O ambiente local não expõe o executor `/opt/ceea-hermes/solicitar.py` nem o socket Hermes `/run/ceea-pesquisa.sock`. Também não havia fonte Shopping autorizada configurada. A única execução pelo fluxo Shopping foi a fixture. Nenhum pedido real, loja autenticada, envio ou serviço de produção foi alterado.
+
 # Pesquisa adaptativa por item (Hermes) — 05/12/2026
 
 Branch **codex/pesquisa-adaptativa**, base `main` 04dd063. Commits: a9f4f1a, bfa8ed3, b908edc, 2dde40c. **Não publicado e não instalado no CT 104.** Sem migração D1.

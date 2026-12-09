@@ -19,7 +19,9 @@ function JobDetails({job,current}:{job:IntegrationJob;current:boolean}){
     {!events.length&&<p>Detalhamento por loja indisponível nesta pesquisa.</p>}
     {events.length>0&&<ol>{events.map(event=><li key={event.id}>
       <time dateTime={event.at}>{manaus(event.at)}</time> · tentativa {event.attempt}
-      {event.store&&<> · {event.store}</>} · {researchStageLabels[event.stage]} · {researchCodeLabels[event.code]}
+      {event.origin==='google_shopping'&&<> · Google Shopping</>}
+      {event.store&&<> · {event.store}</>} · {researchStageLabels[event.stage]} · {event.origin==='google_shopping'&&event.code==='empty'?'Consulta concluída sem resultados':researchCodeLabels[event.code]}
+      {event.url&&<> · <a href={event.url} target="_blank" rel="noopener noreferrer">Ficha pública ↗</a></>}
       {event.round!=='system'&&<> · {event.round==='similar'?'equivalentes':'produto exato'}</>}
       {event.step&&<> · {researchStepLabels[event.step]}</>}
       {event.query&&<> · “{event.query}”</>}
