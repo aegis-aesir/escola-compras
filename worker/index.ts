@@ -6,8 +6,14 @@ import { bridgeHealthEndpoint } from "../lib/bridge-health";
 import { authEndpoint } from '../lib/local-auth';
 import { filesEndpoint } from '../lib/budget-files';
 
+import {selectedRequestOperator} from '../lib/selected-request-operator';
+import {selectedRequestEndpoint, selectedRequestPath} from '../lib/selected-request-endpoint';
+
 const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
+    const path=new URL(request.url).pathname;
+    if(path==='/operacional/confirmar-solicitacao')return selectedRequestOperator(request,env);
+    if (path===selectedRequestPath || path.startsWith(selectedRequestPath+'/')) return selectedRequestEndpoint(request,env);
     if (/^\/api\/files(?:\/|$)/.test(new URL(request.url).pathname)) return filesEndpoint(request, env);
     if (new URL(request.url).pathname.startsWith('/api/auth/')) return authEndpoint(request, env);
     if (new URL(request.url).pathname === '/api/integrations/bridge') return bridgeEndpoint(request, env);
