@@ -8,10 +8,14 @@ const escape=(v:unknown)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':
 const page=(content:string,status=200)=>new Response('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Confirmar solicitação</title><main><h1>Confirmar solicitação</h1>'+content+'</main></html>',{status,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",'Referrer-Policy':'no-referrer'}});
 export async function selectedRequestOperator(req:Request,env:Cloudflare.Env){
   const {DB:db,SELECTED_REQUEST_SUBJECT:subject,SELECTED_REQUEST_CONFIRM_KEY:key,SELECTED_REQUEST_CONSENT_KEY:consentKey,SELECTED_REQUEST_DEPARTMENT:department}=env;
-  if(!db||!subject||!key||key.length<32||!department||!consentKey||consentKey.length<32||consentKey===key||consentKey===env.SELECTED_REQUEST_TOKEN)return page('Confirmação indisponível.',503);
+  if(!db)return page('Serviço indisponível.',503);
   const cookie=req.headers.get('cookie')??'';
   const user=await readSession(db,cookie);
-  if(!user||user.id!==subject)return page('Entre no Compras com a conta vinculada à seleção.',403);
+  if(!user)return page('<a href="/login">Entrar no Compras</a><p>Após entrar, volte a esta página para consultar o vínculo da conta.</p>',401);
+  if(!subject||!key||key.length<32||!department||!consentKey||consentKey.length<32||consentKey===key||consentKey===env.SELECTED_REQUEST_TOKEN){
+    return req.method==='GET'?page('<p>Configuração do registro pelo Operacional pendente.</p><p>Identificador da sua conta autenticada: <code>'+escape(user.id)+'</code></p>'):page('Confirmação indisponível.',503);
+  }
+  if(user.id!==subject)return page('Conta sem vínculo com esta seleção.',403);
   if(req.method==='GET')return page('<form method="post"><label>Prévia assinada do Operacional<br><textarea required name="package" rows="8"></textarea></label><p><button>Revisar mensagem e pedido</button></p></form>');
   if(req.method!=='POST'||req.headers.get('origin')!==new URL(req.url).origin)return page('Origem inválida.',403);
   try{
