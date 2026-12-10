@@ -1,0 +1,27 @@
+[Unit]
+Description=Pesquisa pública no perfil pesquisador do Hermes
+
+[Service]
+User=agente
+WorkingDirectory=/tmp
+Environment=HOME=/home/agente/.hermes/profiles/pesquisador/home
+Environment=HERMES_HOME=/home/agente/.hermes/profiles/pesquisador
+Environment=XDG_CONFIG_HOME=/home/agente/.hermes/profiles/pesquisador/home/.config
+Environment=HERMES_DISABLE_LAZY_INSTALLS=1
+Environment=CEEA_REMOTE_RESEARCH=1
+Environment=BROWSER_CDP_URL=http://127.0.0.1:9324
+Environment=CEEA_LOGIN_SOB_DEMANDA=0
+Environment=PATH=/home/agente/.hermes/tools/node-26.12.1-linux-x64/bin:/usr/local/bin:/usr/bin:/bin
+UnsetEnvironment=CODEX_HOME OPENAI_API_KEY OPENAI_CODEX_API_KEY TINYFISH_API_KEY
+ExecStart=/home/agente/.hermes/tools/python-3.14.9+20261021-linux-x64/bin/python3.14 -I /opt/ceea-pesquisador/pesquisa-publica.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+ProtectHome=tmpfs
+BindReadOnlyPaths=/etc/ceea-pesquisador/resolv.conf:/etc/resolv.conf
+BindReadOnlyPaths=/home/agente/.hermes/hermes-agent /home/agente/.hermes/tools
+BindPaths=/home/agente/.hermes/profiles/pesquisador /home/agente/.hermes/installs
+NoNewPrivileges=yes
+PrivateTmp=yes
+UMask=0077
+RuntimeMaxSec=535

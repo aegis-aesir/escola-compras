@@ -26,7 +26,7 @@ print(js('''JSON.stringify({blocked:location.pathname.startsWith("/sorry")||/unu
     result_text = result.get("output", "")
     page = next((json.loads(line[line.index("{"):]) for line in reversed(result_text.splitlines()) if '{"blocked":' in line), {})
     if page.get("blocked"):
-        return {"results": [], "diagnostic":"blocked", "browserIssue": "O Google solicitou verificação de tráfego no navegador do Hermes antes de mostrar os resultados."}
+        return {"results": [], "browserIssue": "O Google solicitou verificação de tráfego no navegador do Hermes antes de mostrar os resultados."}
     rows = []
     for row in page.get("rows", []):
         parsed = urlsplit(row["url"])

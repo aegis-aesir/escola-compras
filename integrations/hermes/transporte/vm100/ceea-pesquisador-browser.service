@@ -1,0 +1,17 @@
+[Unit]
+Description=Chromium público do perfil pesquisador
+
+[Service]
+User=agente
+RuntimeDirectory=ceea-pesquisador-browser
+RuntimeDirectoryMode=0700
+Environment=HOME=/run/ceea-pesquisador-browser
+ExecStart=/home/agente/.hermes/tools/chromium-1254/chrome-linux64/chrome --headless --remote-debugging-address=127.0.0.1 --remote-debugging-port=9324 --user-data-dir=/run/ceea-pesquisador-browser/profile --no-first-run --disable-background-networking about:blank
+ProtectHome=tmpfs
+BindReadOnlyPaths=/etc/ceea-pesquisador/resolv.conf:/etc/resolv.conf
+BindReadOnlyPaths=/home/agente/.hermes/tools/chromium-1254
+PrivateTmp=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

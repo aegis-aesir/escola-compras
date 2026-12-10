@@ -2,17 +2,59 @@
 import asyncio
 import json
 import os
+import socket
 import sys
 from pathlib import Path
+from runpy import run_path
 from urllib.parse import urlsplit
 
-os.environ["HERMES_HOME"] = "/home/agente/.hermes/profiles/operacional"
+remote = os.environ.get("CEEA_REMOTE_RESEARCH") == "1"
+profile = Path(os.environ.get("HERMES_HOME", ""))
+
+
+def respond(result):
+    if remote:
+        result["executor"] = profile.name
+        result["host"] = socket.gethostname()
+    print(json.dumps(result, ensure_ascii=False))
+
+
+# Lê o pedido e confere o Chrome de pesquisa antes de carregar o Hermes: com o navegador
+# indisponível, a resposta sai em segundos, sem Google, TinyFish ou catálogo.
+try:
+    raw = sys.stdin.buffer.read(65537)
+    if len(raw)>65536:
+        raise ValueError("entrada muito longa")
+    request = json.loads(raw)
+    if not profile.is_absolute() or not profile.is_dir():
+        raise ValueError("HERMES_HOME do perfil de pesquisa ausente")
+    if remote:
+        if profile != Path("/home/agente/.hermes/profiles/pesquisador") or profile.resolve() != profile:
+            raise ValueError("perfil de pesquisa inválido")
+        if not isinstance(request, dict) or request.get("op") not in ("search", "extract", "analyze", "estimate_item"):
+            raise ValueError("operação de pesquisa inválida")
+        if not (profile / "auth.json").is_file():
+            if request["op"] != "estimate_item":
+                raise ValueError("grant do pesquisador ausente")
+            respond({"key": request.get("key"), "offers": [], "candidates": [],
+                     "retryableFailure": True, "diagnostic": "grant_missing",
+                     "analysisReason": "Grant do provedor ausente no perfil pesquisador."})
+            sys.exit(0)
+    early = run_path(str(Path(__file__).with_name("browser_check.py")))["preflight"](request)
+except Exception as exc:
+    print(json.dumps({"error": str(exc) if type(exc) is ValueError else "pedido inválido ou indisponível"}))
+    sys.exit(1)
+if early:
+    if remote:
+        early["diagnostic"] = "browser_unavailable"
+    respond(early)
+    sys.exit(0)
+
 sys.path.insert(0, "/home/agente/.hermes/hermes-agent")
 import hermes_bootstrap
 from tools.web_tools import web_search_tool, web_extract_tool
 
 
-from runpy import run_path
 match = run_path(str(Path(__file__).with_name("product_match.py")))
 
 
@@ -63,7 +105,7 @@ def execute(data, provider=None):
         return research(data, decide,
                         lambda query: execute({"op":"search","query":query,"count":5}, provider)["results"],
                         lambda url: execute({"op":"extract","url":url}, provider), execute, browser_search,
-                        lambda domain, terms: catalog(domain, terms, browser_exec, decide))
+                        lambda domain, terms, explore=True: catalog(domain, terms, browser_exec, decide if explore else None))
     if data.get("op") == "analyze":
         required = ("item","pages")
         optional = ("researchCriteria","researchItem","freightSimulation")
@@ -108,6 +150,11 @@ def execute(data, provider=None):
         url = data["url"]
         if not isinstance(url,str) or len(url)>4096 or urlsplit(url).scheme not in ("https","http"):
             raise ValueError("URL inválida")
+        store = run_path(str(Path(__file__).with_name("store_browser.py")))
+        # O Markdown da Cocil pode conter preços de economia e de outras variantes.
+        if store["_in_stores"](url, ("cocil.com.br",)):
+            from tools.browser_use_cli import browser_exec
+            return store["read_cocil_offer"](url, browser_exec)
         rows = (provider.extract([url], format="markdown") if provider
                 else json.loads(asyncio.run(web_extract_tool([url], "markdown", 16000))).get("results", []))
         amazon = run_path(str(Path(__file__).with_name("amazon_browser.py")))
@@ -115,23 +162,28 @@ def execute(data, provider=None):
         if amazon["needs_browser"](url, content) or (not content and amazon["product_id"](url)):
             from tools.browser_use_cli import browser_exec
             return amazon["read_offer"](url, browser_exec)
-        if not rows or rows[0].get("error") or not content:
+        failed = not rows or rows[0].get("error") or not content
+        # Login sob demanda: desligado por padrão; só lojas cadastradas e só quando falta preço.
+        login = None
+        if not remote and os.environ.get("CEEA_LOGIN_SOB_DEMANDA") == "1" and store["_in_stores"](url, store["STORES"]) \
+                and not store["has_price"](content):
+            login = run_path(str(Path(__file__).with_name("store_login.py")))["make_login"](
+                os.environ.get("CEEA_LOGIN_CDP", "http://127.0.0.1:9322"))
+        if failed or login:
             from tools.browser_use_cli import browser_exec
-            store = run_path(str(Path(__file__).with_name("store_browser.py")))
-            page = store["read_public_offer"](url, browser_exec)
-            if page.get("text"):
+            page = store["read_public_offer"](url, browser_exec, login=login)
+            if page.get("text") or page.get("login"):
                 return page
-            raise RuntimeError("extração indisponível")
+            if failed:
+                raise RuntimeError("extração indisponível")
         text, marker, _ = rows[0]["content"].partition("\n\n[... middle omitted — see footer ...]")
         return {"title": rows[0].get("title",""), "text": text, "truncated": bool(marker)}
     raise ValueError("operação desconhecida")
 
 
 try:
-    raw = sys.stdin.buffer.read(65537)
-    if len(raw)>65536:
-        raise ValueError("entrada muito longa")
-    print(json.dumps(execute(json.loads(raw)),ensure_ascii=False))
+    respond(execute(request))
 except Exception as exc:
-    print(json.dumps({"error": str(exc) if type(exc) in (RuntimeError, ValueError) else "pedido inválido ou indisponível"}))
+    message = str(exc) if not remote and type(exc) in (RuntimeError, ValueError) else "pedido inválido ou indisponível"
+    respond({"error": message})
     sys.exit(1)

@@ -1,5 +1,6 @@
 """Contrato de comparação usado pelo adaptador institucional Hermes."""
 import re
+from decimal import Decimal
 
 
 def requirements(data):
@@ -54,6 +55,16 @@ em reason. Sem autorização de similares só aceite same. to_check só serve pa
 """
 
 
+# Only a standalone minimum denotes an exact volume. Ranges and expressions such
+# as "pelo menos 10 L" continue through the normal semantic validation.
+VOLUME = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*(ml|mililitros?|l|litros?)\b", re.I)
+
+
+def volume_ml(match):
+    value = Decimal(match[1].replace(",", "."))
+    return value if match[2].lower().startswith("m") else value * 1000
+
+
 def validate_match(data, answer):
     if answer.get("status") == "needs_review":
         return answer
@@ -72,6 +83,16 @@ def validate_match(data, answer):
         if not isinstance(quotes, list) or not quotes or not all(
                 isinstance(q, str) and 3 <= len(normalize(q)) <= 2000 and normalize(q) in text for q in quotes):
             return {"status": "needs_review", "reason": "A página não comprova o requisito: " + checks[key][:300]}
+        # Volume is a product attribute (18 L can), never the requested quantity. A single
+        # volume named in a requirement must be proven by the same offer and its title.
+        exact = VOLUME.fullmatch(checks[key].strip()) if key.startswith("minimum") else None
+        named = {volume_ml(m) for m in VOLUME.finditer(checks[key])}
+        if exact or len(named) == 1:
+            requested = volume_ml(exact) if exact else next(iter(named))
+            title_volumes = {volume_ml(m) for m in VOLUME.finditer(page.get("title") or "")}
+            proven = {volume_ml(m) for quote in quotes for m in VOLUME.finditer(quote)}
+            if (proven != {requested} if exact else requested not in proven) or (title_volumes and requested not in title_volumes):
+                return {"status": "needs_review", "reason": "Volume da oferta principal sem comprovação para " + checks[key][:300]}
     return answer
 
 

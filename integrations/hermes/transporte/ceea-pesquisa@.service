@@ -4,6 +4,7 @@ Description=Consulta de pesquisa do CEEA
 User=agente
 WorkingDirectory=/tmp
 Environment=HOME=/home/agente
+Environment=HERMES_HOME=/home/agente/.hermes/profiles/operacional
 Environment=HERMES_DISABLE_LAZY_INSTALLS=1
 Environment=PATH=/home/agente/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=/opt/ceea-hermes/pesquisa-publica

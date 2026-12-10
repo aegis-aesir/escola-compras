@@ -1,0 +1,14 @@
+[Unit]
+Description=Transporte autenticado de pesquisa do CT 104
+Requires=ceea-pesquisador.socket
+After=ceea-pesquisador.socket
+
+[Socket]
+ListenStream=10.0.2.119:2224
+Accept=yes
+MaxConnections=4
+IPAddressDeny=any
+IPAddressAllow=10.0.1.27/32
+
+[Install]
+WantedBy=sockets.target

@@ -8,11 +8,11 @@ const estimateJobs = new Set(['estimate_search', 'local_supplier_search', 'natio
 const operations = new Set(['search', 'extract', 'analyze', 'estimate_item']);
 const runHelper = promisify(execFile);
 
-function callOperational(_transport, request) {
+function callOperational(_transport, request, helper = '/opt/ceea-hermes/solicitar.py') {
   if (!operations.has(request.op)) throw new Error('Operação fora do escopo da estimativa.');
   const input = JSON.stringify(request) + '\n';
   if (Buffer.byteLength(input) > 24000) throw new Error('Entrada excessiva para a estimativa.');
-  const execution = runHelper('/opt/ceea-hermes/solicitar.py', [], {
+  const execution = runHelper(helper, [], {
     timeout: request.op === 'estimate_item' ? 555000 : request.op === 'search' ? 45000 : 160000,
     maxBuffer: 256 * 1024,
     env: { PATH: '/usr/bin:/bin' },
@@ -22,7 +22,8 @@ function callOperational(_transport, request) {
   return execution.then(({ stdout }) => JSON.parse(stdout));
 }
 
-const config = {
+const mode = process.argv[2];
+const config = mode === '--pilot' ? { hermesResearch: {} } : {
   ...bridgeConfig({
     ESTRELAS_SITE_URL: process.env.ESTRELAS_SITE_URL,
     INTEGRATION_SECRET: process.env.INTEGRATION_SECRET,
@@ -32,12 +33,33 @@ const config = {
   contactsSync: false,
 };
 
-const execute = job => {
+const execute = (job, research = callOperational) => {
   if (!estimateJobs.has(job.type)) throw new Error('Tarefa fora do escopo da estimativa.');
-  return executeJob(config, job, fetch, undefined, callOperational);
+  return executeJob(config, job, fetch, undefined, research);
 };
 
-if (process.argv[2] === '--check') {
+if (mode === '--pilot') {
+  const { pilotJob, summarizePilot } = await import('./piloto.mjs');
+  const { classifyEvidence, classifyFreight } = await import('./price-evidence.mjs');
+  const job = pilotJob();
+  let response;
+  const result = await execute(job, async (transport, request) => {
+    try {
+      response = await callOperational(transport, request, '/opt/ceea-hermes/solicitar-remoto.py');
+      return response;
+    } catch (error) {
+      try { response = JSON.parse(error.stdout); } catch { /* Sem diagnóstico do executor. */ }
+      throw error;
+    }
+  });
+  const evidence = (result.offers ?? []).map(page => ({
+    price: classifyEvidence(job.item, page).outcome,
+    freight: classifyFreight(job.item, page, job.freightSimulation)?.outcome ?? 'unknown',
+  }));
+  const report = summarizePilot(result, response, evidence);
+  process.stdout.write(JSON.stringify(report) + '\n');
+  process.exitCode = report.passed ? 0 : 1;
+} else if (mode === '--check') {
   let input = '';
   for await (const chunk of process.stdin) input += chunk;
   const job = JSON.parse(input);

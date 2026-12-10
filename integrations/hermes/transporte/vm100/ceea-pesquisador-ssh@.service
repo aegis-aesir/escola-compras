@@ -1,0 +1,11 @@
+[Unit]
+Description=Conexão de pesquisa do CT 104
+
+[Service]
+ExecStart=/usr/sbin/sshd -i -f /etc/ceea-pesquisador/sshd_config
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=550
+IPAddressDeny=any
+IPAddressAllow=10.0.1.27/32

@@ -1,0 +1,14 @@
+# Somente para sshd -i na unidade dedicada.
+HostKey /etc/ssh/ssh_host_ed25519_key
+AllowUsers ceea-pesquisa@10.0.1.27
+AuthenticationMethods publickey
+AuthorizedKeysFile /etc/ceea-pesquisador/authorized_keys
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+UsePAM yes
+PermitTTY no
+DisableForwarding yes
+PermitUserRC no
+ForceCommand /opt/ceea-pesquisador/solicitar.py --pesquisador

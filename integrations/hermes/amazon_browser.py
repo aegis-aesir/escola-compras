@@ -79,5 +79,4 @@ print(json.dumps(page, ensure_ascii=False))
         return {"title": page["title"], "text": page["text"], "truncated": True}
     reason = {"login":"A Amazon solicitou login.", "verification":"A Amazon solicitou verificação humana.",
               "variant":"A Amazon abriu outra variante.", "no_price":"A oferta não exibiu preço."}
-    return {"diagnostic":{"login":"blocked","verification":"blocked","no_price":"no_price"}.get(page.get("state")),
-            "browserIssue":reason.get(page.get("state"), "O navegador não conseguiu ler a oferta da Amazon.")}
+    return {"browserIssue":reason.get(page.get("state"), "O navegador não conseguiu ler a oferta da Amazon.")}
