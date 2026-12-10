@@ -874,3 +874,9 @@ O piloto isolado chamou a função real da ponte com uma tarefa fictícia de mou
 A ponte de produção permaneceu no PID 89, com o helper local intacto, e cópia de rollback conferida por SHA-256. A pesquisa de uma oferta real e a troca do destino aguardam um grant próprio de `openai-codex` no perfil e a aprovação do piloto. Procedimentos em [Pesquisador público na VM 100](PESQUISADOR-VM100.md).
 
 Validação local com 36 testes Python, 10 testes Node de transporte, teste de evidência de preço e teste do fluxo. Nenhum pedido, compra ou contato com fornecedores foi efetuado.
+
+### Aprovação do piloto e troca do destino
+
+Após o provisionamento do grant próprio de `openai-codex`, o piloto passou antes e depois da troca. A mesma função da ponte retornou duas fontes do domínio `truedata.com.br` para o item fictício Mouse USB Logitech M90, com fio e conector USB-A. Preço unitário comprovado de R$ 47,90 em ambas. Frete desconhecido nas duas fontes. O resultado pós-troca confirmou o perfil `pesquisador` em `hermes-agents` usando o helper ativo.
+
+Em 10/12/2026 às 02:36:39 UTC, a troca foi aplicada por renomeação atômica no CT 104. A ponte manteve o PID 89 e seu horário de início. O socket local permaneceu ativo para chamadas em andamento e para rollback. O backup fica em `/root/ceea-backups/pesquisador-vm100/solicitar.py`. Os testes usaram tarefas fictícias fora da fila e não interagiram com fornecedores, login de lojas, gateway ou Webapp. Os logs da ponte já registravam ciclos inconclusivos antes da troca. O piloto verificou a rota de pesquisa isoladamente da fila.
