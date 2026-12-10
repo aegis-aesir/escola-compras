@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pilotJob, summarizePilot } from './piloto.mjs';
+import { pilotEvidence, pilotJob, summarizePilot } from './piloto.mjs';
+
+test('o relatório inclui apenas o domínio autorizado e os valores comprovados', () => {
+  const job = pilotJob();
+  const page = { url: 'https://www.amazon.com.br/oferta?tracking=oculto' };
+  const evidence = pilotEvidence(page, job, { outcome: 'verified', unitPrice: 100 }, null);
+  assert.equal(evidence.source, 'amazon.com.br');
+  assert.match(evidence.variant, /Logitech M90/);
+  assert.equal(evidence.unitPriceBrl, 100);
+  assert.equal(evidence.freight, 'unknown');
+  assert.doesNotMatch(JSON.stringify(evidence), /tracking|oculto/);
+  assert.equal(pilotEvidence({ url: 'https://other.example.org' }, job, { outcome: 'verified', unitPrice: 100 }, null).price,
+    'source_unconfirmed');
+});
 
 test('a tarefa fictícia exige os critérios do item e descobre suas próprias fontes', () => {
   const job = pilotJob();

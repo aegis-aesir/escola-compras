@@ -15,6 +15,22 @@ export function pilotJob() {
   };
 }
 
+export function pilotEvidence(page, job, price, freight) {
+  const hostname = new URL(page.url).hostname;
+  const source = job.researchCriteria.authorizedSites.find(site =>
+    hostname === site || hostname.endsWith('.' + site),
+  );
+  const verified = price.outcome === 'verified' && price.unitPrice > 0 && Boolean(source);
+  return {
+    source,
+    variant: verified ? job.item.name + ' · ' + job.item.spec : undefined,
+    price: verified ? 'verified' : price.outcome === 'verified' ? 'source_unconfirmed' : price.outcome,
+    unitPriceBrl: verified ? price.unitPrice : undefined,
+    freight: freight?.outcome ?? 'unknown',
+    freightBrl: freight?.outcome === 'verified' ? freight.value : undefined,
+  };
+}
+
 export function summarizePilot(result, response, evidence = []) {
   const confirmed = response?.executor === 'pesquisador' && response?.host === 'hermes-agents';
   const diagnostics = new Set(['grant_missing', 'browser_unavailable']);

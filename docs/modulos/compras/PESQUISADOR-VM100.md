@@ -21,7 +21,7 @@ runuser -u agente -- /home/agente/.hermes/tools/node-26.12.1-linux-x64/bin/node 
   /opt/ceea-compras/piloto-vm100/ponte-operacional.mjs --pilot
 ```
 
-O piloto chama `executeJob` e o transporte da ponte. Cria uma tarefa fictícia de um mouse USB com critérios explícitos, sem fontes ou preços fornecidos. Ele termina antes de iniciar polling, heartbeat ou gravação no Site. A saída tem perfil, host, contagens e resultados da validação local do preço e frete, sem texto de anúncio, URL ou valor comercial. Frete sem evidência é informado como `unknown`. A saída deve identificar `pesquisador` em `hermes-agents` e ter `passed:true` com pelo menos uma oferta de preço comprovado. `grant_missing` indica que falta concluir a autorização do provedor no perfil. Uma tentativa de usar outro comando com a mesma chave deve terminar com status 64. O endereço externo à origem autorizada deve ficar sem acesso.
+O piloto chama `executeJob` e o transporte da ponte. Cria uma tarefa fictícia de um mouse USB com critérios explícitos, sem fontes ou preços fornecidos. Ele termina antes de iniciar polling, heartbeat ou gravação no Site. A saída informa perfil, host, contagens, domínio autorizado, variante e preço comprovado, sem texto de anúncio ou URL completa. Frete sem evidência é informado como `unknown`. A saída deve identificar `pesquisador` em `hermes-agents` e ter `passed:true` com pelo menos uma oferta de preço comprovado. `grant_missing` indica que falta concluir a autorização do provedor no perfil. Uma tentativa de usar outro comando com a mesma chave deve terminar com status 64. Conexões de outras origens são bloqueadas.
 
 ## Troca após aprovação e retorno
 
@@ -36,7 +36,7 @@ next=$(mktemp .solicitar.XXXXXX)
 install -o root -g root -m 0755 solicitar-remoto.py "$next" && mv -T "$next" solicitar.py
 ```
 
-A troca é por renomeação no mesmo diretório. Cada chamada em andamento mantém seu processo e socket. As chamadas seguintes abrem o novo helper, enquanto a ponte mantém o mesmo PID. Conferir o estado e o horário de início da ponte e seu ciclo normal. O socket local continua disponível para retorno.
+A troca é por renomeação no mesmo diretório. Cada chamada em andamento mantém seu processo e socket. As chamadas seguintes abrem o novo helper, enquanto a ponte mantém o mesmo PID. Conferir o estado e o horário de início da ponte e rodar o mesmo piloto com `--pilot-active`, que usa o destino ativo e continua isolado da fila. O socket local continua disponível para retorno.
 
 Para voltar, no CT 104:
 

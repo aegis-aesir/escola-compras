@@ -23,7 +23,8 @@ function callOperational(_transport, request, helper = '/opt/ceea-hermes/solicit
 }
 
 const mode = process.argv[2];
-const config = mode === '--pilot' ? { hermesResearch: {} } : {
+const pilot = mode === '--pilot' || mode === '--pilot-active';
+const config = pilot ? { hermesResearch: {} } : {
   ...bridgeConfig({
     ESTRELAS_SITE_URL: process.env.ESTRELAS_SITE_URL,
     INTEGRATION_SECRET: process.env.INTEGRATION_SECRET,
@@ -38,24 +39,24 @@ const execute = (job, research = callOperational) => {
   return executeJob(config, job, fetch, undefined, research);
 };
 
-if (mode === '--pilot') {
-  const { pilotJob, summarizePilot } = await import('./piloto.mjs');
+if (pilot) {
+  const { pilotJob, pilotEvidence, summarizePilot } = await import('./piloto.mjs');
   const { classifyEvidence, classifyFreight } = await import('./price-evidence.mjs');
   const job = pilotJob();
   let response;
   const result = await execute(job, async (transport, request) => {
     try {
-      response = await callOperational(transport, request, '/opt/ceea-hermes/solicitar-remoto.py');
+      const candidate = mode === '--pilot' ? '/opt/ceea-hermes/solicitar-remoto.py' : undefined;
+      response = await callOperational(transport, request, candidate);
       return response;
     } catch (error) {
       try { response = JSON.parse(error.stdout); } catch { /* Sem diagnóstico do executor. */ }
       throw error;
     }
   });
-  const evidence = (result.offers ?? []).map(page => ({
-    price: classifyEvidence(job.item, page).outcome,
-    freight: classifyFreight(job.item, page, job.freightSimulation)?.outcome ?? 'unknown',
-  }));
+  const evidence = (result.offers ?? []).map(page => pilotEvidence(
+    page, job, classifyEvidence(job.item, page), classifyFreight(job.item, page, job.freightSimulation),
+  ));
   const report = summarizePilot(result, response, evidence);
   process.stdout.write(JSON.stringify(report) + '\n');
   process.exitCode = report.passed ? 0 : 1;
