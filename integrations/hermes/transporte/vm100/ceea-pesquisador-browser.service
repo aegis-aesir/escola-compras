@@ -2,6 +2,9 @@
 Description=Chromium público do perfil pesquisador
 
 [Service]
+Slice=ceearesearch.slice
+MemoryHigh=1536M
+MemoryMax=2G
 User=agente
 RuntimeDirectory=ceea-pesquisador-browser
 RuntimeDirectoryMode=0700

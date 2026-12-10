@@ -1,0 +1,6 @@
+[Unit]
+Description=Limite conjunto da pesquisa pública CEEA
+
+[Slice]
+MemoryHigh=3G
+MemoryMax=4G

@@ -58,6 +58,15 @@ from tools.web_tools import web_search_tool, web_extract_tool
 match = run_path(str(Path(__file__).with_name("product_match.py")))
 
 
+def browser_exec(code, session="", task_id=None, **kwargs):
+    from tools.browser_use_cli import browser_exec as browse
+    owner = os.environ.get("CEEA_BROWSER_TASK")
+    if owner:
+        session = owner + "-" + session
+        task_id = owner
+    return browse(code, session=session, task_id=task_id, **kwargs)
+
+
 def decide(prompt, payload):
     from agent.auxiliary_client import call_llm
     model = "gpt-6.2-sol"
@@ -95,7 +104,6 @@ def item_provider():
 def execute(data, provider=None):
     if data.get("op") == "estimate_item":
         research = run_path(str(Path(__file__).with_name("item_research.py")))["research"]
-        from tools.browser_use_cli import browser_exec
         google = run_path(str(Path(__file__).with_name("google_browser.py")))
         def browser_search(query):
             response = google["google_search"]({**data, "query":query}, 8, decide, browser_exec, planned=True)
@@ -138,7 +146,6 @@ def execute(data, provider=None):
         if not isinstance(query, str) or not 0 < len(query.strip()) <= 500 or type(count) is not int or not 1 <= count <= 10:
             raise ValueError("consulta ou quantidade inválida")
         if data.get("item"):
-            from tools.browser_use_cli import browser_exec
             google = run_path(str(Path(__file__).with_name("google_browser.py")))
             return google["google_search"](data, count, decide, browser_exec)
         result = provider.search(query, limit=count) if provider else json.loads(web_search_tool(query, count))
@@ -153,14 +160,12 @@ def execute(data, provider=None):
         store = run_path(str(Path(__file__).with_name("store_browser.py")))
         # O Markdown da Cocil pode conter preços de economia e de outras variantes.
         if store["_in_stores"](url, ("cocil.com.br",)):
-            from tools.browser_use_cli import browser_exec
             return store["read_cocil_offer"](url, browser_exec)
         rows = (provider.extract([url], format="markdown") if provider
                 else json.loads(asyncio.run(web_extract_tool([url], "markdown", 16000))).get("results", []))
         amazon = run_path(str(Path(__file__).with_name("amazon_browser.py")))
         content = (rows[0].get("content") or "") if rows else ""
         if amazon["needs_browser"](url, content) or (not content and amazon["product_id"](url)):
-            from tools.browser_use_cli import browser_exec
             return amazon["read_offer"](url, browser_exec)
         failed = not rows or rows[0].get("error") or not content
         # Login sob demanda: desligado por padrão; só lojas cadastradas e só quando falta preço.
@@ -170,7 +175,6 @@ def execute(data, provider=None):
             login = run_path(str(Path(__file__).with_name("store_login.py")))["make_login"](
                 os.environ.get("CEEA_LOGIN_CDP", "http://127.0.0.1:9322"))
         if failed or login:
-            from tools.browser_use_cli import browser_exec
             page = store["read_public_offer"](url, browser_exec, login=login)
             if page.get("text") or page.get("login"):
                 return page
