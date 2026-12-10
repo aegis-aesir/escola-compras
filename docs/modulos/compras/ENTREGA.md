@@ -864,3 +864,13 @@ Branch `codex/compras`. A leitura do catálogo e da oferta usa os controles de f
 ### Textos do Dashboard e das filas de Compras
 
 Entrega independente em `codex/compras`, base 2026.12.04.5. Dashboard, resumo mensal e estilos responsivos revisados. Testes de navegação, workflow, TypeScript e build concluídos. Navegador interno com perfil Master fictício e filas vazias em 1280 × 800 e 390 × 844, sem transbordamento horizontal no Dashboard ou nas sete listas verificadas. Sem migração. Publicação pendente.
+
+## Pesquisador público na VM 100 · 10/12/2026
+
+Branch `codex/compras`, implementação `f1552fe`. A rota foi preparada no CT 104 e na VM 100 para o perfil Hermes `pesquisador`. O transporte usa chave exclusiva do CT, chave do host fixada e um comando SSH limitado à pesquisa. O adaptador e os testes da pesquisa adaptativa foram trazidos do conjunto já instalado no CT/VM para preservar critérios, fontes, diagnóstico de navegador, catálogo e frete desconhecido. Arquivos compartilhados apenas em `integrations/hermes`. Sem migrações.
+
+O piloto isolado chamou a função real da ponte com uma tarefa fictícia de mouse USB sem pré-carregar fonte ou preço. O processo na VM respondeu com perfil `pesquisador`, host `hermes-agents`, diagnóstico `grant_missing` e zero ofertas. Um comando fora do contrato foi recusado com status 64. Uma conexão de origem diferente do CT expirou. O Chromium isolado abriu uma página HTTPS pública pelo adaptador do Hermes. O teste detectou um aviso do Hermes sobre o registro de subprocessos, sem impedir a navegação.
+
+A ponte de produção permaneceu no PID 89, com o helper local intacto, e cópia de rollback conferida por SHA-256. A pesquisa de uma oferta real e a troca do destino aguardam um grant próprio de `openai-codex` no perfil e a aprovação do piloto. Procedimentos em [Pesquisador público na VM 100](PESQUISADOR-VM100.md).
+
+Validação local com 36 testes Python, 10 testes Node de transporte, teste de evidência de preço e teste do fluxo. Nenhum pedido, compra ou contato com fornecedores foi efetuado.
