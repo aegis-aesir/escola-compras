@@ -1,1 +1,1 @@
-export const SYSTEM_VERSION='2026.12.10.2';
+export const SYSTEM_VERSION='2026.12.11.1';

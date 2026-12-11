@@ -1,3 +1,4 @@
+import {directEndpoint} from "../integrations/hermes/direct-request-mcp/site";
 import handler from "vinext/server/fetch-handler";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
@@ -12,6 +13,7 @@ import {selectedRequestEndpoint, selectedRequestPath} from '../lib/selected-requ
 const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
     const path=new URL(request.url).pathname;
+    if(path==="/operador" || path.startsWith("/operador/") || path.startsWith("/mcp/"))return directEndpoint(request,env);
     if(['/operacional/confirmar-solicitacao','/operacional/confirmar-solicitacao/','/api/operacional/confirmar-solicitacao'].includes(path))return selectedRequestOperator(request,env);
     if (path===selectedRequestPath || path.startsWith(selectedRequestPath+'/')) return selectedRequestEndpoint(request,env);
     if (/^\/api\/files(?:\/|$)/.test(new URL(request.url).pathname)) return filesEndpoint(request, env);

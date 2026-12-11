@@ -1,0 +1,74 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Entrada direta de Compras</title>
+<main><h1>Solicitação direta</h1>
+<p>Preencha uma nova solicitação.</p>
+<form id="entry">
+<label>Origem <select id="mode"><option value="">Pedido comum</option><option value="quote">Orçamento fornecido</option><option value="listing">Anúncio de marketplace</option></select></label>
+<fieldset id="simple"><legend>Item solicitado</legend><label>Item <input name="item" required></label>
+<label>Quantidade <input name="quantity" required type="number" min="1" step="1"></label>
+<label>Unidade <input name="unit" required></label>
+
+<label>Preço unitário de referência em R$ (opcional) <input name="price" type="number" step=".01" min="0"></label>
+<label>Categoria <input name="category" required></label></fieldset>
+<fieldset id="listing" disabled hidden><legend>Verificação de existência</legend><label>Link público do anúncio <input name="url" type="url" required></label><label>Modelo exato <input name="model" required></label></fieldset>
+<fieldset id="quote" disabled hidden><legend>Orçamento fornecido</legend>
+<label>Título <input name="title" required></label><label>Tipo <select name="requestType"><option>Compra</option><option>Manutenção</option><option>Serviço</option></select></label>
+<label>Origem do orçamento <input name="sourceName" required></label><label>Motivo da dispensa de pesquisa <input name="reason" required></label>
+<div id="lines"></div><button type="button" id="add">Adicionar item ou serviço</button></fieldset>
+<label>Finalidade <input name="purpose" required minlength="5"></label><label>Cargo ou função <input name="role" required></label>
+<label>Local de entrega <input name="deliveryLocation" required></label>
+<label>Prioridade <select name="priority"><option>Essencial</option><option>Importante</option><option>Adiável</option></select></label>
+<label>Classificação <select name="classification"><option>Prevista pontual</option><option>Prevista recorrente</option><option>Não prevista pontual</option><option>Não prevista recorrente</option></select></label>
+<label><input type="checkbox" name="stockVerified" required> Conferi o estoque</label>
+<label><input type="checkbox" name="duplicationVerified" required> Conferi a duplicidade</label>
+<label><input type="checkbox" name="quantityVerified" required> Conferi as quantidades</label>
+<button>Gerar identificador para o Operacional</button></form>
+<section><h2>Revisar prévia preparada</h2><label>Identificador <input id="identifier"></label><button id="review">Revisar</button>
+<pre id="preview"></pre><button id="confirm" hidden>Confirmar solicitação e autorizar início da estimativa</button></section>
+<p role="status" id="status"></p></main>
+<style>main{max-width:42rem;margin:2rem auto;font:1rem/1.5 system-ui}label{display:block;margin:.6rem 0}input,button,select{font:inherit}pre{white-space:pre-wrap}</style>
+<script>
+const el=id=>document.getElementById(id);
+let reviewed;
+function addLine(){
+ const row=document.createElement('fieldset');
+ row.innerHTML='<legend>Item ou serviço</legend><label>Descrição <input data-key="item" required></label><label>Quantidade <input data-key="quantity" required type="number" min="1" step="1"></label><label>Unidade <input data-key="unit" required></label><label>Categoria <input data-key="category" required></label><label>Preço unitário (R$) <input data-key="unitPrice" type="number" min=".01" step=".01" required></label><button type="button">Remover linha</button>';
+ row.querySelector('button').onclick=()=>row.remove();el('lines').append(row);
+}
+el('add').onclick=addLine;addLine();
+el('mode').onchange=()=>{
+ for(const key of ['simple','quote','listing']){
+  const visible=key==='simple'?el('mode').value!=='quote':el('mode').value===key;
+  el(key).disabled=!visible;el(key).hidden=!visible;
+ }
+ invalidate();
+};
+async function call(path,data){
+ const r=await fetch(path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{});
+ if(!r.ok)throw Error((await r.json()).error||'Operação indisponível ('+r.status+').');
+ return r.json();
+}
+function invalidate(){reviewed=null;el('confirm').hidden=true;el('preview').textContent='';}
+function run(fn){return async event=>{event.preventDefault();try{await fn()}catch(e){el('status').textContent=e.message}}}
+el('identifier').oninput=invalidate;
+el('entry').onsubmit=run(async()=>{
+ const v=Object.fromEntries(new FormData(el('entry')));
+ const mode=el('mode').value;if(mode)v.mode=mode;
+ if(mode==='quote'){
+  v.items=Array.from(el('lines').children,row=>Object.fromEntries(Array.from(row.querySelectorAll('input'),i=>[i.dataset.key,i.type==='number'?i.valueAsNumber:i.value])));
+ }else{v.quantity=Number(v.quantity);if(v.price==='')delete v.price;else v.price=Number(v.price);}
+ for(const k of ['stockVerified','duplicationVerified','quantityVerified'])v[k]=v[k]==='on';
+ invalidate();const r=await call('/operador/entrada',v);el('identifier').value=r.id;
+ el('status').textContent='Peça ao Operacional para preparar a prévia com este identificador: '+r.id;
+});
+el('review').onclick=run(async()=>{
+ invalidate();const r=await call('/operador/revisar/'+encodeURIComponent(el('identifier').value));
+ reviewed=r;el('preview').textContent=JSON.stringify({setor:r.department,...r.input,frete:r.frete,criteriosDaPesquisa:r.criterios},null,2);
+ el('confirm').textContent=r.input.mode==='quote'?'Confirmar orçamento e dispensar pesquisa':r.input.mode==='listing'?'Confirmar verificação de existência do modelo':'Confirmar solicitação e autorizar início da estimativa';
+ el('confirm').hidden=false;el('status').textContent='Confira os dados antes de autorizar.';
+});
+el('confirm').onclick=run(async()=>{
+ const r=reviewed;await call('/operador/confirmar/'+r.id,{confirmar:true,...(r.input.mode?{modo:r.input.mode}:{autorizarEstimativa:true}),revisao:r.revisao});
+ invalidate();el('status').textContent='Autorização registrada. O Operacional pode registrar esta prévia.';
+});
+</script></html>

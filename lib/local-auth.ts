@@ -51,8 +51,8 @@ function cookieToken(cookie:string,allowDev:boolean) {
     (allowDev?fields.find(p=>p.startsWith('estrelas_session_dev='))?.slice('estrelas_session_dev='.length):undefined);
   return value&&/^[a-f0-9]{64}$/.test(value)?value:null;
 }
-export function localSessionDigest(cookie:string) {
-  const token=cookieToken(cookie,false);
+export function localSessionDigest(cookie:string,allowDev=false) {
+  const token=cookieToken(cookie,allowDev);
   return token ? sha(token) : null;
 }
 export async function readSession(db:D1Database,cookie:string,allowDev=false):Promise<LocalUser|null> {
