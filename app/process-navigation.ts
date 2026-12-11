@@ -66,7 +66,7 @@ export function contextualActionsForView(view:ProcessView,role:Member['role']):C
   return [];
 }
 
-export function requestMatchesView(request:Pick<Purchase,'status'|'archived'|'generalApproval'|'pendingClarification'|'quantityReviewNeeded'|'estimateExecuted'>,view:ProcessView,role:Member['role']):boolean{
+export function requestMatchesView(request:Pick<Purchase,'status'|'archived'|'generalApproval'|'pendingClarification'|'quantityReviewNeeded'|'estimateExecuted'|'estimateWaived'>,view:ProcessView,role:Member['role']):boolean{
   if(view==='all_requests')return allowedViewsForRole(role).includes(view) && (!request.archived || role==='admin');
   if(view==='archives')return !!request.archived;
   if(request.archived)return false;
@@ -76,7 +76,7 @@ export function requestMatchesView(request:Pick<Purchase,'status'|'archived'|'ge
     if(role==='financeiro')return !['execution','approved','ordered','received'].includes(request.status);
     return !!request.pendingClarification || ['correction','deferred','rejected'].includes(request.status);
   }
-  const estimateDone=request.status==='admin_review' && request.estimateExecuted && !request.pendingClarification && !request.quantityReviewNeeded;
+  const estimateDone=request.status==='admin_review' && (request.estimateExecuted || request.estimateWaived) && !request.pendingClarification && !request.quantityReviewNeeded;
   if(view==='analysis')return !estimateDone && !request.pendingClarification && ['pending','admin_review'].includes(request.status);
   if(view==='estimates')return !request.pendingClarification && (request.status==='estimating'||!!estimateDone);
   if(view==='general_approval')return allowedViewsForRole(role).includes(view) && request.status==='general_review';

@@ -17,10 +17,10 @@ const itemFields={item:text(140),quantity:z.number().int().min(1).max(100000),un
 const common={purpose:z.string().trim().min(5).max(2000),role:text(100),deliveryLocation:text(150),priority:z.enum(['Essencial','Importante','Adiável']),classification:text(80),
   stockVerified:z.literal(true),duplicationVerified:z.literal(true),quantityVerified:z.literal(true)};
 const simple={...common,...itemFields,price:z.number().finite().nonnegative().optional()};
-const quote=z.object({...common,mode:z.literal('quote'),title:text(140),sourceName:text(150),reason:text(500),
+export const quote=z.object({...common,mode:z.literal('quote'),title:text(140),sourceName:text(150),reason:text(500),
   requestType:z.enum(['Compra','Manutenção','Serviço']),items:z.array(z.object({...itemFields,
     unitPrice:z.number().positive().max(10000000).multipleOf(.01)}).strict()).min(1).max(50)}).strict();
-const multiple=z.object({...common,mode:z.literal('common'),title:text(140),requestType:z.enum(['Compra','Manutenção','Serviço']),
+export const multiple=z.object({...common,mode:z.literal('common'),title:text(140),requestType:z.enum(['Compra','Manutenção','Serviço']),
   items:z.array(z.object({...itemFields,price:z.number().finite().nonnegative().optional()}).strict()).min(1).max(50)}).strict();
 const entry=z.union([multiple,z.object(simple).strict(),quote,z.object({...simple,mode:z.literal('listing'),url:listingUrl,model:text(160)}).strict()]);
 type Input=z.infer<typeof entry>;
@@ -28,7 +28,7 @@ const source='hermes-operacional-direct-v1';
 const director='user:diretoria.adm';
 type Draft={criteria?:EstimateCriteria;allCriteria?:EstimateCriteria[];confirmedAt?:string;owner:string;session:string;expires:number;stage:string;input:Input;department:string;operatorName:string;review:string};
 const hash=(s:string)=>createHash('sha256').update(s).digest();
-function purchase(input:Input,actor:{id:string;name:string;department:string},departments:string[],id:string,now:string){
+export function purchase(input:Input,actor:{id:string;name:string;department:string},departments:string[],id:string,now:string){
   const supplied='items' in input;
   const items=supplied?input.mode==='quote'?input.items.map(i=>({...i,price:i.unitPrice})):input.items:[input];
   return submittedPurchase({title:supplied?input.title:input.item,department:actor.department,reason:input.purpose,priority:input.priority,
@@ -37,6 +37,13 @@ function purchase(input:Input,actor:{id:string;name:string;department:string},de
       deliveryLocation:input.deliveryLocation,purpose:input.purpose,requestPriority:input.priority,classification:input.classification,
       requestType:supplied?input.requestType:'Compra',stockVerified:input.stockVerified,duplicationVerified:input.duplicationVerified,quantityVerified:input.quantityVerified}}},
     {...actor,role:'solicitante'},{departments},id,now);
+}
+export function suppliedEstimate(q:z.infer<typeof quote>,items:Purchase['items'],actor:string,now:string){
+  const lines:EstimateLine[]=q.items.flatMap((item,itemIndex)=>[
+    {kind:'product',itemIndex,value:item.unitPrice,origin:'manual',sourceName:q.sourceName,author:actor,at:now},
+    {kind:'freight',itemIndex,value:null,origin:'pending',reason:'Frete não informado no orçamento',at:now}
+  ]);
+  return estimateFromLines(lines,items,{method:'manual',notes:q.reason,recordedAt:now});
 }
 export async function handleDirect(req:Request,db:D1Database,env:{OPERATOR_ID:string;digest:string;MODEL_READER?:Fetcher}&GrantKeys,departments:string[],operatorPage:string,dev=false){
   const url=new URL(req.url);
@@ -173,11 +180,7 @@ export async function handleDirect(req:Request,db:D1Database,env:{OPERATOR_ID:st
       const tasks:D1PreparedStatement[]=[];
       if('mode' in d.input&&d.input.mode==='quote'){
         const q=d.input;
-        const lines:EstimateLine[]=q.items.flatMap((item,itemIndex)=>[
-          {kind:'product',itemIndex,value:item.unitPrice,origin:'manual',sourceName:q.sourceName,author:d.operatorName,at:d.confirmedAt!},
-          {kind:'freight',itemIndex,value:null,origin:'pending',reason:'Frete não informado no orçamento',at:now}
-        ]);
-        next={...initial,status:'admin_review',estimate:estimateFromLines(lines,p.items,{method:'manual',notes:q.reason,recordedAt:now})};
+        next={...initial,status:'admin_review',estimate:suppliedEstimate(q,p.items,d.operatorName,d.confirmedAt)};
         action='supplied_quote';decision='Diretor confirmou o orçamento fornecido e dispensou a pesquisa: '+q.reason;
       }else if('mode' in d.input&&d.input.mode==='listing'){
         next={...initial,status:'estimating'};

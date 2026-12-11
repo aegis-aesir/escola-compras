@@ -55,6 +55,7 @@ export async function digest(value:string) {
 function eligible(r:Purchase,j:Pick<IntegrationJob,'type'|'supplierId'|'category'|'estimateRevision'>&Partial<IntegrationJob>,suppliers:Supplier[],contacts:AgendaEntry[]=[]) {
   if(r.archived||j.removed)return false;
   if(j.type==='estimate_search'){
+    if(r.estimateWaived)return false;
     if(r.status==='admin_review')return 'id' in j&&isCurrentEstimateJob(r,j as IntegrationJob)&&!!j.researchCriteria&&searchingLine(r,j.itemIndex??0)?.searchRevision===j.researchCriteria.revision;
     return r.status==='estimating'&&('id' in j?isCurrentEstimateJob(r,j as IntegrationJob):(j.estimateRevision||'')===(r.estimateRevision||''));
   }
@@ -85,6 +86,7 @@ export function withAuthorizedEstimateCriteria(r:Purchase,entries:{index:number;
   return next;
 }
 export async function configureEstimateResearch(db:D1Database,r:Purchase,input:unknown,itemIndex:number|undefined,actor:string,now:string){
+  if(r.estimateWaived)throw new FlowError('Pesquisa dispensada pelo orçamento fornecido.',409);
   if(r.archived||r.generalApproval||!['pending','estimating','admin_review'].includes(r.status))throw new FlowError('Os critérios só podem ser alterados antes do encaminhamento à Diretoria Geral.',409);
   const entries=itemIndex===undefined?z.array(estimateCriteriaSchema).length(r.items.length).parse(input).map((criteria,index)=>({index,criteria})):[{index:z.number().int().min(0).max(r.items.length-1).parse(itemIndex),criteria:estimateCriteriaSchema.parse(input)}];
   // Revisão da estimativa por item: refazer um item mantém a revisão e as demais linhas.
@@ -118,7 +120,7 @@ export async function estimateJob(r:Purchase,itemIndex:number,type:IntegrationJo
 }
 export async function enqueueSearch(db:D1Database,r:Purchase,actor:string,now:string) {
   if(['quoting','national'].includes(r.status))return enqueueSupplierSearch(db,r,actor,now);
-  if(r.directAuthorization?.action==='verify_product'||r.directAuthorization?.action==='supplied_quote')return 0;
+  if(r.estimateWaived||r.directAuthorization?.action==='verify_product'||r.directAuthorization?.action==='supplied_quote')return 0;
   const type=r.status==='national'?'national_search':'estimate_search';
   if(!eligible(r,{type,estimateRevision:r.estimateRevision},[]))throw new FlowError('Pesquisa indisponível nesta etapa.');
   let created=0;
