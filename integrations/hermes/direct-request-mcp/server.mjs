@@ -32,8 +32,8 @@ for(const [name,description] of [
   ['registrar','Registrar a prévia confirmada pelo operador e reler o protocolo.'],
   ['consultar','Consultar um registro próprio pelo identificador.'],
 ]){
-  server.registerTool(name,{description,inputSchema:z.object({id:z.string().uuid()}).strict()},async({id})=>{
-    const response=await fetch(new URL('/mcp/'+name+'/'+id,origin),{method:name==='consultar'?'GET':'POST',
+  server.registerTool(name,{description,inputSchema:z.object({id:z.string().uuid(),...(name==='consultar'?{previa:z.literal(true).optional()}:{})}).strict()},async({id,previa})=>{
+    const response=await fetch(new URL('/mcp/'+name+'/'+id+(previa?'?previa=1':''),origin),{method:name==='consultar'?'GET':'POST',
       redirect:'error',signal:AbortSignal.timeout(10000),headers:{Authorization:'Bearer '+token}});
     if(!response.ok)return {isError:true,content:[{type:'text',text:'Operação recusada ou indisponível ('+response.status+').'}]};
     let result=await response.json();

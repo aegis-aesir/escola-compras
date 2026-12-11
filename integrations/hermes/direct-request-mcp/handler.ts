@@ -135,13 +135,24 @@ export async function handleDirect(req:Request,db:D1Database,env:{OPERATOR_ID:st
       ]);
       return answer({},updated.meta.changes?200:409);
     }
-    if(agent&&action==='consultar'&&req.method==='GET'){const row=await own();return row?answer({id,...row}):answer({},404);}
+    const previewStatus=agent&&action==='consultar'&&req.method==='GET'&&url.searchParams.get('previa')==='1';
+    if(agent&&action==='consultar'&&req.method==='GET'&&!previewStatus){const row=await own();return row?answer({id,...row}):answer({},404);}
     if(agent&&action==='registrar'&&req.method==='POST'){const previous=await own();if(previous){await finishVerification();return answer({id,...await own()});}}
     const key='entrada:'+id;
     const row=await db.prepare("SELECT data FROM records WHERE id=? AND kind='direct_input'").bind(key).first<{data:string}>();
     if(!row)return answer({},404);
     const d:Draft=JSON.parse(row.data);
     if(d.owner!==director||d.owner!==env.OPERATOR_ID||d.expires<=Date.now()||(!agent&&session!==d.session))return answer({},403);
+    if(previewStatus){
+      const active=await db.prepare(`SELECT 1 FROM records s JOIN records u
+        ON u.id=json_extract(s.data,'$.userId') AND u.kind='local_user'
+        WHERE s.id=? AND s.kind='local_session' AND u.id=? AND json_extract(s.data,'$.expiresAt')>?
+        AND u.version=json_extract(s.data,'$.userVersion') AND json_extract(u.data,'$.active')=1
+        AND json_extract(u.data,'$.role')='administrativo' AND json_extract(u.data,'$.deletedAt') IS NULL`)
+        .bind('session:'+d.session,d.owner,Date.now()).first();
+      if(!('inputHash' in d)||!active)return answer({},403);
+      return answer({status:await own()?'registered':d.stage==='confirmada'?'confirmed':'pending'});
+    }
     if(agent&&action==='preparar'&&req.method==='POST'){
       await db.prepare("UPDATE records SET data=json_set(data,'$.stage','preparada') WHERE id=? AND json_extract(data,'$.stage')='entrada'").bind(key).run();
       return answer({id,input:d.input,criterios:d.criteria,criteriosPorItem:d.allCriteria,department:d.department,frete:'Não informado',revisao:'/operador/revisar/'+id});
