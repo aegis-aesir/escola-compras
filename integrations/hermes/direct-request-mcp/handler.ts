@@ -1,3 +1,4 @@
+import {acceptHost,issueGrant,connectPage,stateSchema,type GrantKeys} from './direct-grant';
 import {z} from 'zod';
 import {createHash,timingSafeEqual} from 'node:crypto';
 import {readSession,localSessionDigest} from '../../../lib/local-auth';
@@ -19,15 +20,17 @@ const simple={...common,...itemFields,price:z.number().finite().nonnegative().op
 const quote=z.object({...common,mode:z.literal('quote'),title:text(140),sourceName:text(150),reason:text(500),
   requestType:z.enum(['Compra','Manutenção','Serviço']),items:z.array(z.object({...itemFields,
     unitPrice:z.number().positive().max(10000000).multipleOf(.01)}).strict()).min(1).max(50)}).strict();
-const entry=z.union([z.object(simple).strict(),quote,z.object({...simple,mode:z.literal('listing'),url:listingUrl,model:text(160)}).strict()]);
+const multiple=z.object({...common,mode:z.literal('common'),title:text(140),requestType:z.enum(['Compra','Manutenção','Serviço']),
+  items:z.array(z.object({...itemFields,price:z.number().finite().nonnegative().optional()}).strict()).min(1).max(50)}).strict();
+const entry=z.union([multiple,z.object(simple).strict(),quote,z.object({...simple,mode:z.literal('listing'),url:listingUrl,model:text(160)}).strict()]);
 type Input=z.infer<typeof entry>;
 const source='hermes-operacional-direct-v1';
 const director='user:diretoria.adm';
-type Draft={criteria?:EstimateCriteria;confirmedAt?:string;owner:string;session:string;expires:number;stage:string;input:Input;department:string;operatorName:string;review:string};
+type Draft={criteria?:EstimateCriteria;allCriteria?:EstimateCriteria[];confirmedAt?:string;owner:string;session:string;expires:number;stage:string;input:Input;department:string;operatorName:string;review:string};
 const hash=(s:string)=>createHash('sha256').update(s).digest();
 function purchase(input:Input,actor:{id:string;name:string;department:string},departments:string[],id:string,now:string){
   const supplied='items' in input;
-  const items=supplied?input.items.map(i=>({...i,price:i.unitPrice})):[input];
+  const items=supplied?input.mode==='quote'?input.items.map(i=>({...i,price:i.unitPrice})):input.items:[input];
   return submittedPurchase({title:supplied?input.title:input.item,department:actor.department,reason:input.purpose,priority:input.priority,
     items:items.map(i=>({name:i.item,quantity:i.quantity,unit:i.unit,category:i.category,spec:'',estimatedUnitPrice:i.price})),
     form:{version:2,kind:'monthly',accepted:true,references:[],fields:{responsible:actor.name,role:input.role,
@@ -35,18 +38,43 @@ function purchase(input:Input,actor:{id:string;name:string;department:string},de
       requestType:supplied?input.requestType:'Compra',stockVerified:input.stockVerified,duplicationVerified:input.duplicationVerified,quantityVerified:input.quantityVerified}}},
     {...actor,role:'solicitante'},{departments},id,now);
 }
-export async function handleDirect(req:Request,db:D1Database,env:{OPERATOR_ID:string;digest:string;MODEL_READER?:Fetcher},departments:string[],operatorPage:string,dev=false){
+export async function handleDirect(req:Request,db:D1Database,env:{OPERATOR_ID:string;digest:string;MODEL_READER?:Fetcher}&GrantKeys,departments:string[],operatorPage:string,dev=false){
   const url=new URL(req.url);
   const agent=url.pathname.startsWith('/mcp/');
+  if(req.method==='POST'&&url.pathname==='/operador/propostas-diretas'){
+    try{
+      const packet=await acceptHost(req,db,env);if(!packet)return answer({},403);
+      const input=entry.parse(packet.input),{grant,account}=packet;
+      const now=new Date().toISOString(),id=grant.id;
+      const submitted=purchase(input,{id:grant.subject,...account},departments,id,now);
+      const allCriteria=!('mode' in input)||input.mode==='common'?submitted.items.map(i=>estimateCriteriaSchema.parse(defaultEstimateCriteria(i))):undefined;
+      const draft={owner:grant.subject,session:grant.session,expires:grant.expires,stage:'preparada',input,department:account.department,operatorName:account.name,review:crypto.randomUUID(),inputHash:packet.inputHash,criteria:allCriteria?.[0],allCriteria};
+      const key='entrada:'+id;
+      await db.prepare("INSERT INTO records VALUES (?,'direct_input',?,1) ON CONFLICT(id) DO NOTHING").bind(key,JSON.stringify(draft)).run();
+      const existing=await db.prepare("SELECT json_extract(data,'$.inputHash') hash FROM records WHERE id=? AND kind='direct_input'").bind(key).first<{hash:string}>();
+      if(existing?.hash!==packet.inputHash)return answer({error:'Conteúdo alterado. Inicie uma nova prévia.'},409);
+      return answer({id,expires:grant.expires,reviewUrl:url.origin+'/operador?revisar='+id});
+    }catch{return answer({},400);}
+  }
   let user=null,session=null;
   if(agent){
     if(!timingSafeEqual(hash(req.headers.get('authorization')??''),Buffer.from(env.digest,'hex')))return answer({},401);
   }else{
     const cookie=req.headers.get('cookie')??'';
     user=await readSession(db,cookie,dev);
+    const reviewLink=url.pathname==='/operador'&&/^[a-f0-9-]{36}$/.test(url.searchParams.get('revisar')||'');
+    const connect=url.pathname==='/operador/conectar'&&stateSchema.safeParse(url.searchParams.get('state')).success;
+    if(!user&&req.method==='GET'&&(reviewLink||connect))return Response.redirect(url.origin+'/login?retorno='+encodeURIComponent(url.pathname+url.search),302);
     if(!user||user.id!==director||user.id!==env.OPERATOR_ID||user.role!=='administrativo')return answer({},403);
     session=localSessionDigest(cookie,dev);
     if(!session)return answer({},403);
+    if(connect&&req.method==='GET')return connectPage(url.searchParams.get('state')!);
+    if(connect&&req.method==='POST'){
+      if(req.headers.get('origin')!==url.origin||!req.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'))return answer({},403);
+      const state=(await req.formData()).get('state');
+      if(state!==url.searchParams.get('state'))return answer({},400);
+      return issueGrant(db,env,user.id,session,state as string);
+    }
     if(req.method==='GET'&&url.pathname==='/operador')return new Response(operatorPage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Frame-Options':'DENY'}});
     if(req.method==='POST'&&(req.headers.get('origin')!==url.origin||!req.headers.get('content-type')?.startsWith('application/json')))return answer({},403);
   }
@@ -57,8 +85,9 @@ export async function handleDirect(req:Request,db:D1Database,env:{OPERATOR_ID:st
       if(!parsed.success)return answer({error:raw && typeof raw==='object' && 'mode' in raw && raw.mode==='quote'?'Complete a origem, o motivo e os dados de cada linha do orçamento (item, categoria, quantidade, unidade e preço unitário).':'Confira os campos da solicitação.'},400);
       const input=parsed.data,id=crypto.randomUUID();
       const submitted=purchase(input,user,departments,id,new Date().toISOString());
-      const criteria='mode' in input?undefined:estimateCriteriaSchema.parse(defaultEstimateCriteria(submitted.items[0]));
-      const draft={criteria,owner:user.id,session,expires:Date.now()+900000,stage:'entrada',input,department:user.department,operatorName:user.name,review:crypto.randomUUID()};
+      const allCriteria=!('mode' in input)||input.mode==='common'?submitted.items.map(i=>estimateCriteriaSchema.parse(defaultEstimateCriteria(i))):undefined;
+      const criteria=allCriteria?.[0];
+      const draft={criteria,allCriteria,owner:user.id,session,expires:Date.now()+900000,stage:'entrada',input,department:user.department,operatorName:user.name,review:crypto.randomUUID()};
       await db.prepare("INSERT INTO records VALUES (?,'direct_input',?,1)").bind('entrada:'+id,JSON.stringify(draft)).run();
       return answer({id},201);
     }
@@ -115,9 +144,9 @@ export async function handleDirect(req:Request,db:D1Database,env:{OPERATOR_ID:st
     if(d.owner!==director||d.owner!==env.OPERATOR_ID||d.expires<=Date.now()||(!agent&&session!==d.session))return answer({},403);
     if(agent&&action==='preparar'&&req.method==='POST'){
       await db.prepare("UPDATE records SET data=json_set(data,'$.stage','preparada') WHERE id=? AND json_extract(data,'$.stage')='entrada'").bind(key).run();
-      return answer({id,input:d.input,criterios:d.criteria,department:d.department,frete:'Não informado',revisao:'/operador/revisar/'+id});
+      return answer({id,input:d.input,criterios:d.criteria,criteriosPorItem:d.allCriteria,department:d.department,frete:'Não informado',revisao:'/operador/revisar/'+id});
     }
-    if(!agent&&action==='revisar'&&req.method==='GET'&&d.stage==='preparada')return answer({id,input:d.input,criterios:d.criteria,department:d.department,frete:'Não informado',revisao:d.review});
+    if(!agent&&action==='revisar'&&req.method==='GET'&&d.stage==='preparada')return answer({id,input:d.input,criterios:d.criteria,criteriosPorItem:d.allCriteria,department:d.department,frete:'Não informado',revisao:d.review});
     if(!agent&&action==='confirmar'&&req.method==='POST'&&d.stage==='preparada'){
       const confirmation=z.object({revisao:z.literal(d.review),confirmar:z.literal(true),...('mode' in d.input?
         {modo:z.literal(d.input.mode)}:{autorizarEstimativa:z.literal(true)})}).strict().parse(await req.json());
@@ -139,16 +168,19 @@ export async function handleDirect(req:Request,db:D1Database,env:{OPERATOR_ID:st
         ]);
         next={...initial,status:'admin_review',estimate:estimateFromLines(lines,p.items,{method:'manual',notes:q.reason,recordedAt:now})};
         action='supplied_quote';decision='Diretor confirmou o orçamento fornecido e dispensou a pesquisa: '+q.reason;
-      }else if('mode' in d.input){
+      }else if('mode' in d.input&&d.input.mode==='listing'){
         next={...initial,status:'estimating'};
         action='verify_product';decision='Diretor autorizou somente verificar a existência do modelo do anúncio';
         tasks.push(db.prepare("INSERT INTO records SELECT ?,'direct_verification',?,1 WHERE changes()=1").bind('verify:'+id,JSON.stringify({url:d.input.url,model:d.input.model,state:'queued'})));
       }else{
         if(!d.criteria?.authorizedSites?.length)return answer({},409);
-        const criteria=estimateCriteriaSchema.parse(d.criteria);
-        next=withAuthorizedEstimateCriteria(initial,[{index:0,criteria}],d.operatorName,d.confirmedAt);
-        const job=await estimateJob(next,0,'estimate_search',now);
-        tasks.push(db.prepare("INSERT INTO records SELECT ?,'integration_job',?,1 WHERE changes()=1").bind(job.id,JSON.stringify(job)));
+        const criteria=(d.allCriteria??[d.criteria]).map((c,index)=>({index,criteria:estimateCriteriaSchema.parse(c)}));
+        if(criteria.length!==initial.items.length)return answer({},409);
+        next=withAuthorizedEstimateCriteria(initial,criteria,d.operatorName,d.confirmedAt);
+        for(const {index} of criteria){
+          const job=await estimateJob(next,index,'estimate_search',now);
+          tasks.push(db.prepare("INSERT INTO records SELECT ?,'integration_job',?,1 WHERE changes()=1").bind(job.id,JSON.stringify(job)));
+        }
         action='research';decision='Diretor autorizou os critérios e o início da estimativa';
       }
       const record={...next,directOrigin:source,directAuthorization:{operatorId:d.owner,role:'administrativo',confirmedAt:d.confirmedAt,review:d.review,action,createdBy:source}};

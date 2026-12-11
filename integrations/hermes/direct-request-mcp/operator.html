@@ -24,7 +24,7 @@
 <label><input type="checkbox" name="quantityVerified" required> Conferi as quantidades</label>
 <button>Gerar identificador para o Operacional</button></form>
 <section><h2>Revisar prévia preparada</h2><label>Identificador <input id="identifier"></label><button id="review">Revisar</button>
-<pre id="preview"></pre><button id="confirm" hidden>Confirmar solicitação e autorizar início da estimativa</button></section>
+<div id="preview" aria-live="polite"></div><button id="confirm" hidden>Confirmar solicitação e autorizar início da estimativa</button></section>
 <p role="status" id="status"></p></main>
 <style>main{max-width:42rem;margin:2rem auto;font:1rem/1.5 system-ui}label{display:block;margin:.6rem 0}input,button,select{font:inherit}pre{white-space:pre-wrap}</style>
 <script>
@@ -63,12 +63,35 @@ el('entry').onsubmit=run(async()=>{
 });
 el('review').onclick=run(async()=>{
  invalidate();const r=await call('/operador/revisar/'+encodeURIComponent(el('identifier').value));
- reviewed=r;el('preview').textContent=JSON.stringify({setor:r.department,...r.input,frete:r.frete,criteriosDaPesquisa:r.criterios},null,2);
+ reviewed=r;const box=el('preview'),input=r.input;
+ function line(label,value){const row=document.createElement('p'),name=document.createElement('strong');name.textContent=label+' · ';row.append(name,document.createTextNode(String(value)));box.append(row);}
+ const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n);
+ line('Setor',r.department);line('Finalidade',input.purpose);line('Local de entrega',input.deliveryLocation);line('Prioridade',input.priority);
+ line('Tipo',input.requestType||'Compra');line('Classificação',input.classification);line('Cargo ou função',input.role);
+ for(const [index,i] of (input.items||[input]).entries()){
+  line('Item '+(index+1),i.item+' · '+i.quantity+' '+i.unit+' · '+i.category);
+  if(input.mode==='quote')line('Valor orçado',money(i.unitPrice)+' por unidade · subtotal '+money(i.quantity*i.unitPrice));
+  else if(i.price!=null)line('Referência informada por unidade',money(i.price));
+ }
+ line('Frete',r.frete);
+ if(input.mode==='quote'){line('Origem do orçamento',input.sourceName);line('Dispensa da pesquisa',input.reason);}
+ else if(input.mode==='listing'){line('Modelo a verificar',input.model);line('Anúncio',input.url);}
+ else for(const [index,c] of (r.criteriosPorItem||[r.criterios]).entries())if(c){
+  line('Pesquisa do item '+(index+1),[c.searchName,c.minimumRequirements].filter(Boolean).join(' · '));
+  line('Sites autorizados',(c.authorizedSites||[]).join(', '));
+ }
+
  el('confirm').textContent=r.input.mode==='quote'?'Confirmar orçamento e dispensar pesquisa':r.input.mode==='listing'?'Confirmar verificação de existência do modelo':'Confirmar solicitação e autorizar início da estimativa';
+ if(linkId)line('Declaração','Ao confirmar, declaro que conferi o estoque, a duplicidade e as quantidades.');
  el('confirm').hidden=false;el('status').textContent='Confira os dados antes de autorizar.';
 });
 el('confirm').onclick=run(async()=>{
  const r=reviewed;await call('/operador/confirmar/'+r.id,{confirmar:true,...(r.input.mode?{modo:r.input.mode}:{autorizarEstimativa:true}),revisao:r.revisao});
  invalidate();el('status').textContent='Autorização registrada. O Operacional pode registrar esta prévia.';
 });
+const linkId=new URL(location.href).searchParams.get('revisar');
+if(linkId&&/^[a-f0-9-]{36}$/.test(linkId)){
+ el('entry').hidden=true;document.querySelector('main>p').hidden=true;el('identifier').closest('label').hidden=true;
+ el('identifier').value=linkId;el('review').hidden=true;el('review').click();
+}
 </script></html>
